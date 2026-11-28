@@ -40,6 +40,7 @@ describe("active organization membership", () => {
 
   const userId = "user-member";
   const personalOrgId = "org-personal";
+  const teamOrgId = "org-team";
   const foreignOrgId = "org-foreign";
 
   function sessionWithActiveOrg(activeOrganizationId: string | null) {
@@ -74,16 +75,46 @@ describe("active organization membership", () => {
       updatedAt: now,
     });
     await db.insert(schema.organization).values([
-      { id: personalOrgId, name: "Personal", slug: "personal", createdAt: now },
-      { id: foreignOrgId, name: "Foreign", slug: "foreign", createdAt: now },
+      {
+        id: teamOrgId,
+        name: "Team",
+        slug: "team",
+        createdAt: now,
+        isPersonal: false,
+      },
+      {
+        id: personalOrgId,
+        name: "Personal",
+        slug: "personal",
+        createdAt: now,
+        isPersonal: true,
+      },
+      {
+        id: foreignOrgId,
+        name: "Foreign",
+        slug: "foreign",
+        createdAt: now,
+        isPersonal: false,
+      },
     ]);
-    await db.insert(schema.member).values({
-      id: nanoid(),
-      organizationId: personalOrgId,
-      userId,
-      role: "owner",
-      createdAt: now,
-    });
+    // Team membership inserted first so a naive "first membership" lookup
+    // would pick the team instead of the personal workspace.
+    await db.insert(schema.member).values([
+      {
+        id: nanoid(),
+        organizationId: teamOrgId,
+        userId,
+        role: "member",
+        createdAt: now,
+      },
+      {
+        id: nanoid(),
+        organizationId: personalOrgId,
+        userId,
+        role: "owner",
+        createdAt: now,
+      },
+    ]);
   });
 
   beforeEach(() => {
@@ -105,6 +136,15 @@ describe("active organization membership", () => {
     expect(setActiveOrganizationMock).not.toHaveBeenCalled();
   });
 
+  it("keeps an active team workspace when the user is a member", async () => {
+    getSessionMock.mockResolvedValue(sessionWithActiveOrg(teamOrgId));
+
+    const { organizationId } = await session.requireActiveOrganization();
+
+    expect(organizationId).toBe(teamOrgId);
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
+  });
+
   it("does not authorize an active organization the user is not a member of", async () => {
     // e.g. the user was removed from the org but their session still points at it.
     getSessionMock.mockResolvedValue(sessionWithActiveOrg(foreignOrgId));
@@ -112,17 +152,19 @@ describe("active organization membership", () => {
     const { organizationId } = await session.requireActiveOrganization();
 
     expect(organizationId).not.toBe(foreignOrgId);
+    expect(organizationId).not.toBe(teamOrgId);
     expect(organizationId).toBe(personalOrgId);
     expect(setActiveOrganizationMock).toHaveBeenCalledWith(
       expect.objectContaining({ body: { organizationId: personalOrgId } }),
     );
   });
 
-  it("restoreActiveOrganization replaces a stale non-member org", async () => {
+  it("restoreActiveOrganization replaces a stale non-member org with personal", async () => {
     const restored = await session.restoreActiveOrganization(
       sessionWithActiveOrg(foreignOrgId) as never,
     );
 
     expect(restored).toBe(personalOrgId);
+    expect(restored).not.toBe(teamOrgId);
   });
 });

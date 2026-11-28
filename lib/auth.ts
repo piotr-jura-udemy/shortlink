@@ -3,7 +3,7 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ipAddressOptionsFromEnv } from "./auth-ip";
 import { db } from "./db";
@@ -40,7 +40,16 @@ export async function getPersonalOrganizationId(userId: string) {
   const rows = await db
     .select({ organizationId: schema.member.organizationId })
     .from(schema.member)
-    .where(eq(schema.member.userId, userId))
+    .innerJoin(
+      schema.organization,
+      eq(schema.member.organizationId, schema.organization.id),
+    )
+    .where(
+      and(
+        eq(schema.member.userId, userId),
+        eq(schema.organization.isPersonal, true),
+      ),
+    )
     .limit(1);
   return rows[0]?.organizationId ?? null;
 }
@@ -104,6 +113,7 @@ async function createPersonalOrganization(user: {
         name: `${displayName}'s workspace`,
         slug,
         createdAt: now,
+        isPersonal: true,
       });
       await db.insert(schema.member).values({
         id: nanoid(),
