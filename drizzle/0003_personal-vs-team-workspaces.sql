@@ -1,0 +1,1 @@
+ALTER TABLE `organization` ADD `is_personal` integer DEFAULT true NOT NULL;

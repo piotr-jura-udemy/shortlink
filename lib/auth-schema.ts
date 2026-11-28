@@ -65,6 +65,10 @@ export const organization = sqliteTable("organization", {
   logo: text("logo"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   metadata: text("metadata"),
+  /** Personal workspace for one user; teams are `false` and may have invites. */
+  isPersonal: integer("is_personal", { mode: "boolean" })
+    .notNull()
+    .default(true),
 });
 
 export const member = sqliteTable("member", {
