@@ -53,10 +53,9 @@ npm run db:migrate
 echo "==> seeding sample links"
 npm run db:seed
 
-# Shared browser cache; cheap if already installed.
+# One Chromium install lives in the user cache. This is a no-op when it is already there.
 if [[ -d e2e ]] && grep -q playwright package.json 2>/dev/null; then
-  echo "==> ensuring Playwright Chromium is available"
-  npx playwright install chromium
+  npm run --silent playwright:ensure
 fi
 
 echo "==> worktree ready"

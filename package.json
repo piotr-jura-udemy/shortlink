@@ -12,6 +12,7 @@
     "test:run": "vitest run",
     "test:mutation": "stryker run",
     "test:e2e": "playwright test",
+    "playwright:ensure": "tsx scripts/ensure-chromium.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

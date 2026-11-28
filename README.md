@@ -28,7 +28,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Cursor worktrees
 
-When Cursor creates a git worktree, [`.cursor/worktrees.json`](.cursor/worktrees.json) runs [`.cursor/setup-worktree-unix.sh`](.cursor/setup-worktree-unix.sh): `npm ci`, a worktree-local SQLite file (`sqlite.worktree.db` via `.env.local`), auth env vars, migrations, seed data, and Playwright Chromium. That keeps each agent checkout isolated from the primary `sqlite.db`.
+When Cursor creates a git worktree, [`.cursor/worktrees.json`](.cursor/worktrees.json) runs [`.cursor/setup-worktree-unix.sh`](.cursor/setup-worktree-unix.sh): `npm ci`, a worktree-local SQLite file (`sqlite.worktree.db` via `.env.local`), auth env vars, migrations, and seed data. Playwright reuses the Chromium already installed for this user, and installs it only when that copy is missing. Each agent checkout stays isolated from the primary `sqlite.db`.
 
 ## Scripts
 

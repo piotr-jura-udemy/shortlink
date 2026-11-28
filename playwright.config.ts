@@ -1,3 +1,4 @@
+import "./lib/playwright-env";
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 
