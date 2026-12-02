@@ -1,0 +1,10 @@
+{
+  "install": "bash .cursor/setup-cloud.sh",
+  "terminals": [
+    {
+      "name": "dev",
+      "command": "npm run db:migrate && npm run db:seed && npm run dev",
+      "description": "Apply migrations, seed if empty, then Next.js on port 3000"
+    }
+  ]
+}
