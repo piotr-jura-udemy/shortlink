@@ -8,11 +8,11 @@ Agreed product and architecture direction:
 
 ## Slices
 
-- **1. Teams ADR & personal-vs-team workspace model** — `not done`
+- **1. Teams ADR & personal-vs-team workspace model** — `done`
   - **Goal:** Record ADR 0004 (teams, copyable token invites, `owner`/`admin`/`member` roles) and update `DESIGN.md`; mark personal workspaces distinctly from teams in the schema so `getPersonalOrganizationId` and `restoreActiveOrganization` always resolve the true personal workspace; add server-side helpers/actions to list workspaces, create a named team, and switch active workspace.
   - **Rough file list:** `docs/decisions/0004-teams-and-invites.md`, `DESIGN.md`, `lib/auth-schema.ts`, `drizzle/` migration, `lib/auth.ts`, `lib/session.ts`, `lib/workspaces.ts`, `lib/workspace-schemas.ts`, `scripts/seed.ts`, `lib/workspaces.test.ts`, `lib/session.test.ts`, `lib/ensure-personal-organization.test.ts`
   - **Depends on:** —
-  - **Status:** `not done`
+  - **Status:** `done`
 - **2. Role permissions & member management backend** — `not done`
   - **Goal:** Enforce `owner`, `admin`, and `member` authorization rules in the DAL/Server Actions: list team members, change member roles, and remove members; block non-admin/owner mutations, protect the last owner from removal/demotion, forbid inviting/mutating personal workspaces, and keep unguarded Better Auth org HTTP routes disabled.
   - **Rough file list:** `lib/team-permissions.ts`, `lib/team-members.ts`, `lib/team-schemas.ts`, `lib/auth.ts`, `lib/team-permissions.test.ts`, `lib/team-members.test.ts`
