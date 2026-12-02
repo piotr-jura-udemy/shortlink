@@ -6,8 +6,13 @@ import { nanoid } from "nanoid";
 import { revalidatePath } from "next/cache";
 import { auth } from "./auth";
 import { db } from "./db";
-import { member, organization } from "./schema";
-import { AuthError, requireSession } from "./session";
+import { member, organization, session as sessionTable } from "./schema";
+import { AuthError, requireSession, type Session } from "./session";
+import {
+  slugifyTeam,
+  teamSlugCandidates,
+  zodErrorMessage,
+} from "./workspace-helpers";
 import {
   createTeamSchema,
   switchWorkspaceSchema,
@@ -25,20 +30,33 @@ export type WorkspaceActionResult =
   | { success: true; workspace: Workspace }
   | { success: false; error: string };
 
-function slugifyTeam(input: string): string {
-  const base = input
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return base.length > 0 ? base : "team";
-}
-
 function authFailure(error: unknown): WorkspaceActionResult {
   if (error instanceof AuthError) {
     return { success: false, error: error.message };
   }
   throw error;
+}
+
+/**
+ * Persist active workspace on the session row, then ask Better Auth to refresh
+ * the session cookie. Direct DB update is required because `setActiveOrganization`
+ * alone has been observed not to stick when invoked from Next.js Server Actions.
+ */
+async function activateWorkspace(session: Session, organizationId: string) {
+  const token = session.session.token;
+  await db
+    .update(sessionTable)
+    .set({ activeOrganizationId: organizationId })
+    .where(
+      token
+        ? eq(sessionTable.token, token)
+        : eq(sessionTable.userId, session.user.id),
+    );
+
+  await auth.api.setActiveOrganization({
+    body: { organizationId },
+    headers: await headers(),
+  });
 }
 
 export async function listWorkspaces(): Promise<Workspace[]> {
@@ -72,16 +90,15 @@ export async function createTeam(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid team name",
+      error: zodErrorMessage(parsed.error),
     };
   }
 
   const baseSlug = slugifyTeam(parsed.data.name);
   const now = new Date();
 
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (const slug of teamSlugCandidates(baseSlug)) {
     const orgId = nanoid();
-    const slug = attempt === 0 ? baseSlug : `${baseSlug}-${nanoid(6)}`;
 
     try {
       await db.insert(organization).values({
@@ -98,6 +115,22 @@ export async function createTeam(
         role: "owner",
         createdAt: now,
       });
+
+      try {
+        await activateWorkspace(session, orgId);
+      } catch (error) {
+        // Roll back the team if we cannot make it active — otherwise /app
+        // would list a team the session never switched into.
+        await db.delete(member).where(eq(member.organizationId, orgId));
+        await db.delete(organization).where(eq(organization.id, orgId));
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not activate team",
+        };
+      }
 
       revalidatePath("/app");
       return {
@@ -132,7 +165,7 @@ export async function switchWorkspace(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid organization",
+      error: zodErrorMessage(parsed.error),
     };
   }
 
@@ -159,10 +192,17 @@ export async function switchWorkspace(
     return { success: false, error: "Organization not found" };
   }
 
-  await auth.api.setActiveOrganization({
-    body: { organizationId: workspace.id },
-    headers: await headers(),
-  });
+  try {
+    await activateWorkspace(session, workspace.id);
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not switch workspace",
+    };
+  }
 
   revalidatePath("/app");
   return { success: true, workspace };

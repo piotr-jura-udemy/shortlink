@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { CreateLinkDialog } from "@/components/create-link-dialog";
 import { LinksDashboard } from "@/components/links-dashboard";
 import { SignOutButton } from "@/components/auth/sign-out-button";
-import { getSession } from "@/lib/session";
+import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
+import { getSession, restoreActiveOrganization } from "@/lib/session";
+import { listWorkspaces } from "@/lib/workspaces";
 
 function DashboardFallback() {
   return (
@@ -15,6 +17,14 @@ function DashboardFallback() {
 
 async function AppHeader() {
   const session = await getSession();
+  if (!session) {
+    return null;
+  }
+
+  const [activeWorkspaceId, workspaces] = await Promise.all([
+    restoreActiveOrganization(session),
+    listWorkspaces(),
+  ]);
 
   return (
     <header className="mb-10 flex items-start justify-between gap-6">
@@ -30,13 +40,17 @@ async function AppHeader() {
         <p className="mt-2 max-w-sm text-sm text-muted-foreground sm:text-base">
           Compress a URL. Keep the path.
         </p>
-        {session ? (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Signed in as {session.user.email}
-          </p>
-        ) : null}
+        <p className="mt-1 text-xs text-muted-foreground">
+          Signed in as {session.user.email}
+        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2 pt-1">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1">
+        {activeWorkspaceId ? (
+          <WorkspaceSwitcher
+            workspaces={workspaces}
+            activeWorkspaceId={activeWorkspaceId}
+          />
+        ) : null}
         <SignOutButton />
         <CreateLinkDialog />
       </div>
