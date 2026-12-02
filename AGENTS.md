@@ -1,3 +1,9 @@
+# Cursor worktrees
+
+Parallel agents use git worktrees. Setup is [`.cursor/worktrees.json`](.cursor/worktrees.json) → [`.cursor/setup-worktree-unix.sh`](.cursor/setup-worktree-unix.sh) (deps, worktree-local SQLite, auth env, migrate, seed, Playwright Chromium).
+
+Whenever you add or change anything that affects how a fresh checkout becomes usable — new required env vars, DB bootstrap steps, seeds, native/browser tooling, package scripts agents must run, or similar — update `.cursor/setup-worktree-unix.sh` in the same change. Do not leave worktree setup stale.
+
 # Architecture Decision Records
 
 Before changing stack, auth, data storage, API style, or other cross-cutting architecture, read `docs/decisions/`.
