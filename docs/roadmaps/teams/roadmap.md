@@ -23,11 +23,11 @@ Agreed product and architecture direction:
   - **Rough file list:** `lib/auth-schema.ts`, `drizzle/` migration, `lib/team-invites.ts`, `lib/team-schemas.ts`, `app/invite/[token]/page.tsx`, `components/teams/invite-accept-card.tsx`, `lib/team-invites.test.ts`, `e2e/team-invite.spec.ts`
   - **Depends on:** 1, 2
   - **Status:** `not done`
-- **4. Workspace switcher & create-team UI** — `not done`
+- **4. Workspace switcher & create-team UI** — `done`
   - **Goal:** Add a workspace switcher in `/app` showing the active personal workspace or team, letting users switch workspaces (scoping `/app` links immediately) and create a new named team from a dialog.
   - **Rough file list:** `app/app/page.tsx`, `components/workspaces/workspace-switcher.tsx`, `components/workspaces/create-team-dialog.tsx`, `components/workspaces/workspace-switcher.test.tsx`, `e2e/workspaces.spec.ts`
   - **Depends on:** 1
-  - **Status:** `not done`
+  - **Status:** `done`
 - **5. Team members, roles & invite management UI** — `not done`
   - **Goal:** Add `/app/team` (for active teams; redirects to `/app` when in personal workspace) to view team members and roles, invite teammates by email and copy the generated invite link, view/cancel pending invites, change roles, and remove members with role-appropriate controls.
   - **Rough file list:** `app/app/team/page.tsx`, `app/app/page.tsx`, `components/teams/team-members-table.tsx`, `components/teams/invite-member-dialog.tsx`, `components/teams/pending-invitations-list.tsx`, `components/teams/team-members-table.test.tsx`, `e2e/team-management.spec.ts`
