@@ -65,13 +65,14 @@ async function loadCallerMembership(
 }
 
 async function countOwners(organizationId: string): Promise<number> {
+  // COUNT(*) always returns exactly one row.
   const rows = await db
     .select({ count: sql<number>`count(*)` })
     .from(member)
     .where(
       and(eq(member.organizationId, organizationId), eq(member.role, "owner")),
     );
-  return Number(rows[0]?.count ?? 0);
+  return Number(rows[0].count);
 }
 
 async function loadMemberRow(
@@ -109,7 +110,7 @@ export async function listTeamMembers(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid organization",
+      error: parsed.error.issues[0].message,
     };
   }
 
@@ -157,7 +158,7 @@ export async function updateMemberRole(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid input",
+      error: parsed.error.issues[0].message,
     };
   }
 
@@ -188,14 +189,14 @@ export async function updateMemberRole(
     return { success: false, error: "You cannot assign that role" };
   }
 
-  if (target.role === "owner" && nextRole !== "owner") {
-    const owners = await countOwners(organizationId);
-    if (isLastOwner(target.role, owners)) {
-      return {
-        success: false,
-        error: "Cannot demote the last owner",
-      };
-    }
+  if (
+    nextRole !== "owner" &&
+    isLastOwner(target.role, await countOwners(organizationId))
+  ) {
+    return {
+      success: false,
+      error: "Cannot demote the last owner",
+    };
   }
 
   if (target.role === nextRole) {
@@ -232,7 +233,7 @@ export async function removeTeamMember(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid input",
+      error: parsed.error.issues[0].message,
     };
   }
 
@@ -263,14 +264,11 @@ export async function removeTeamMember(
     return { success: false, error: "You cannot remove this member" };
   }
 
-  if (target.role === "owner") {
-    const owners = await countOwners(organizationId);
-    if (isLastOwner(target.role, owners)) {
-      return {
-        success: false,
-        error: "Cannot remove the last owner",
-      };
-    }
+  if (isLastOwner(target.role, await countOwners(organizationId))) {
+    return {
+      success: false,
+      error: "Cannot remove the last owner",
+    };
   }
 
   await db

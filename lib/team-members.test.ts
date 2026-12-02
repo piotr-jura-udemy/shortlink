@@ -287,6 +287,28 @@ describe("team members", () => {
         error: "You must be signed in",
       });
     });
+
+    it("rejects an empty organization id", async () => {
+      requireSessionMock.mockResolvedValue(
+        sessionFor(ownerId, "Owner User", "owner@example.com"),
+      );
+
+      const result = await teamMembers.listTeamMembers({
+        organizationId: "  ",
+      });
+      expect(result).toEqual({
+        success: false,
+        error: "Organization is required",
+      });
+    });
+
+    it("rethrows unexpected errors from requireSession", async () => {
+      requireSessionMock.mockRejectedValue(new Error("session store down"));
+
+      await expect(
+        teamMembers.listTeamMembers({ organizationId: teamOrgId }),
+      ).rejects.toThrow("session store down");
+    });
   });
 
   describe("updateMemberRole", () => {
@@ -440,7 +462,7 @@ describe("team members", () => {
       });
     });
 
-    it("rejects an invalid role payload", async () => {
+    it("rejects an invalid role payload with the schema message", async () => {
       requireSessionMock.mockResolvedValue(
         sessionFor(ownerId, "Owner User", "owner@example.com"),
       );
@@ -450,9 +472,10 @@ describe("team members", () => {
         memberId: memberMemberRowId,
         role: "guest",
       });
-      expect(result.success).toBe(false);
-      if (result.success) return;
-      expect(result.error.length).toBeGreaterThan(0);
+      expect(result).toEqual({
+        success: false,
+        error: "Role must be owner, admin, or member",
+      });
     });
 
     it("rejects updating a member that is not in the organization", async () => {
@@ -470,6 +493,45 @@ describe("team members", () => {
         error: "Member not found",
       });
     });
+
+    it("rejects a non-member caller for a foreign organization", async () => {
+      requireSessionMock.mockResolvedValue(
+        sessionFor(ownerId, "Owner User", "owner@example.com"),
+      );
+
+      const result = await teamMembers.updateMemberRole({
+        organizationId: foreignOrgId,
+        memberId: "mem-foreign-owner",
+        role: "admin",
+      });
+      expect(result).toEqual({
+        success: false,
+        error: "Organization not found",
+      });
+    });
+
+    it("returns the member unchanged when the role is already set", async () => {
+      requireSessionMock.mockResolvedValue(
+        sessionFor(ownerId, "Owner User", "owner@example.com"),
+      );
+
+      const result = await teamMembers.updateMemberRole({
+        organizationId: teamOrgId,
+        memberId: ownerMemberRowId,
+        role: "owner",
+      });
+      expect(result).toEqual({
+        success: true,
+        member: {
+          id: ownerMemberRowId,
+          userId: ownerId,
+          name: "Owner User",
+          email: "owner@example.com",
+          role: "owner",
+        },
+      });
+      expect(revalidatePathMock).not.toHaveBeenCalled();
+    });
   });
 
   describe("removeTeamMember", () => {
@@ -486,6 +548,7 @@ describe("team members", () => {
       expect(result.success).toBe(true);
       if (!result.success) return;
       expect(result.member.id).toBe(memberMemberRowId);
+      expect(revalidatePathMock).toHaveBeenCalledWith("/app");
       expect(revalidatePathMock).toHaveBeenCalledWith("/app/team");
 
       const rows = await db
@@ -493,6 +556,36 @@ describe("team members", () => {
         .from(schema.member)
         .where(eq(schema.member.id, memberMemberRowId));
       expect(rows).toHaveLength(0);
+    });
+
+    it("rejects invalid remove input", async () => {
+      requireSessionMock.mockResolvedValue(
+        sessionFor(ownerId, "Owner User", "owner@example.com"),
+      );
+
+      const result = await teamMembers.removeTeamMember({
+        organizationId: teamOrgId,
+        memberId: "",
+      });
+      expect(result).toEqual({
+        success: false,
+        error: "Member is required",
+      });
+    });
+
+    it("rejects removing a member that is not in the organization", async () => {
+      requireSessionMock.mockResolvedValue(
+        sessionFor(ownerId, "Owner User", "owner@example.com"),
+      );
+
+      const result = await teamMembers.removeTeamMember({
+        organizationId: teamOrgId,
+        memberId: "mem-missing",
+      });
+      expect(result).toEqual({
+        success: false,
+        error: "Member not found",
+      });
     });
 
     it("lets an admin remove a member but not an owner", async () => {
