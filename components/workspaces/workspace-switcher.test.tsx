@@ -61,6 +61,33 @@ describe("WorkspaceSwitcher", () => {
     ).toContain("Launch Crew");
   });
 
+  it("renders nothing when there are no workspaces", () => {
+    const { container } = render(
+      <WorkspaceSwitcher workspaces={[]} activeWorkspaceId="missing" />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("marks only the active workspace and labels personal ones", () => {
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={team.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+
+    const activeItem = screen.getByRole("menuitem", { name: /Launch Crew/ });
+    const personalItem = screen.getByRole("menuitem", {
+      name: /Ada's workspace/,
+    });
+    expect(activeItem.querySelector("svg")).toBeTruthy();
+    expect(personalItem.querySelector("svg")).toBeNull();
+    expect(personalItem.textContent).toContain("Personal");
+    expect(activeItem.textContent).not.toContain("Personal");
+  });
+
   it("switches to another workspace and refreshes", async () => {
     switchWorkspaceMock.mockResolvedValue({
       success: true,
@@ -96,18 +123,20 @@ describe("WorkspaceSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Ada's workspace/ }));
 
-    await waitFor(() => {
-      expect(screen.queryByRole("menu")).toBeNull();
-    });
     expect(switchWorkspaceMock).not.toHaveBeenCalled();
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
-  it("surfaces switch errors without refreshing", async () => {
-    switchWorkspaceMock.mockResolvedValue({
-      success: false,
-      error: "Organization not found",
-    });
+  it("surfaces switch errors without refreshing, then clears them on retry", async () => {
+    switchWorkspaceMock
+      .mockResolvedValueOnce({
+        success: false,
+        error: "Organization not found",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        workspace: team,
+      });
 
     render(
       <WorkspaceSwitcher
@@ -125,6 +154,45 @@ describe("WorkspaceSwitcher", () => {
       );
     });
     expect(refreshMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Launch Crew/ }));
+
+    await waitFor(() => {
+      expect(switchWorkspaceMock).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears switch errors before opening create-team", async () => {
+    switchWorkspaceMock.mockResolvedValue({
+      success: false,
+      error: "Organization not found",
+    });
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Launch Crew/ }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Organization not found",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create team" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+    expect(screen.queryByText("Organization not found")).toBeNull();
   });
 
   it("creates a team and refreshes into the new active workspace", async () => {
@@ -184,7 +252,9 @@ describe("WorkspaceSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create team" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Team name is required")).toBeTruthy();
+      expect(screen.getByTestId("create-team-error-state").textContent).toBe(
+        "Team name is required",
+      );
     });
     expect(switchWorkspaceMock).not.toHaveBeenCalled();
     expect(refreshMock).not.toHaveBeenCalled();

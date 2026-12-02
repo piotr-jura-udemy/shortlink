@@ -212,6 +212,7 @@ describe("workspaces", () => {
 
     expect(result.workspace).toMatchObject({
       name: "Launch Crew",
+      slug: "launch-crew",
       isPersonal: false,
       role: "owner",
     });
@@ -229,6 +230,7 @@ describe("workspaces", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.isPersonal).toBe(false);
     expect(rows[0]?.name).toBe("Launch Crew");
+    expect(rows[0]?.slug).toBe("launch-crew");
 
     const memberships = await db
       .select()
@@ -248,6 +250,47 @@ describe("workspaces", () => {
     expect(sessions[0]?.activeOrganizationId).toBe(result.workspace.id);
   });
 
+  it("slugifies punctuation, casing, and empty names for team slugs", async () => {
+    expect(workspaces.slugifyTeam("--Hello!!!World--")).toBe("hello-world");
+    expect(workspaces.slugifyTeam("!!!")).toBe("team");
+    expect(workspaces.slugifyTeam("MiXeD Case")).toBe("mixed-case");
+    const longSlug = workspaces.slugifyTeam(`prefix-${"a".repeat(60)}`);
+    expect(longSlug.length).toBe(48);
+    expect(longSlug.startsWith("prefix-")).toBe(true);
+    expect(longSlug).toBe(`prefix-${"a".repeat(60)}`.slice(0, 48));
+
+    const punctuated = await workspaces.createTeam({
+      name: "--Hello!!!World--",
+    });
+    expect(punctuated.success).toBe(true);
+    if (!punctuated.success) return;
+    expect(punctuated.workspace.slug).toBe("hello-world");
+
+    const symbolsOnly = await workspaces.createTeam({ name: "!!!" });
+    expect(symbolsOnly.success).toBe(true);
+    if (!symbolsOnly.success) return;
+    expect(symbolsOnly.workspace.slug).toBe("team");
+  });
+
+  it("retries with a suffix when the base slug already exists", async () => {
+    await db.insert(schema.organization).values({
+      id: nanoid(),
+      name: "Taken",
+      slug: "collision-slug",
+      createdAt: new Date(),
+      isPersonal: false,
+    });
+
+    const result = await workspaces.createTeam({ name: "Collision Slug" });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.workspace.slug).not.toBe("collision-slug");
+    expect(result.workspace.slug.startsWith("collision-slug-")).toBe(true);
+    expect(result.workspace.slug.length).toBeGreaterThan(
+      "collision-slug-".length,
+    );
+  });
+
   it("rejects an empty team name", async () => {
     const result = await workspaces.createTeam({ name: "   " });
     expect(result).toEqual({
@@ -256,6 +299,46 @@ describe("workspaces", () => {
     });
     expect(setActiveOrganizationMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("rolls back the team when activation fails", async () => {
+    setActiveOrganizationMock.mockRejectedValueOnce(new Error("activate failed"));
+
+    const before = await db.select().from(schema.organization);
+    const result = await workspaces.createTeam({ name: "Rollback Crew" });
+
+    expect(result).toEqual({
+      success: false,
+      error: "activate failed",
+    });
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+
+    const after = await db.select().from(schema.organization);
+    expect(after).toHaveLength(before.length);
+    expect(after.some((row) => row.name === "Rollback Crew")).toBe(false);
+  });
+
+  it("activates by user id when the session token is missing", async () => {
+    requireSessionMock.mockResolvedValue({
+      user: { id: userId, name: "Workspace User", email: "ws@example.com" },
+      session: {
+        id: "sess-ws",
+        token: "",
+        userId,
+        activeOrganizationId: personalOrgId,
+      },
+    });
+
+    const result = await workspaces.switchWorkspace({
+      organizationId: alphaTeamOrgId,
+    });
+    expect(result.success).toBe(true);
+
+    const sessions = await db
+      .select()
+      .from(schema.session)
+      .where(eq(schema.session.userId, userId));
+    expect(sessions[0]?.activeOrganizationId).toBe(alphaTeamOrgId);
   });
 
   it("switches to an organization the user belongs to", async () => {
@@ -294,5 +377,56 @@ describe("workspaces", () => {
     });
     expect(setActiveOrganizationMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty organization id when switching", async () => {
+    const result = await workspaces.switchWorkspace({ organizationId: "  " });
+    expect(result).toEqual({
+      success: false,
+      error: "Organization is required",
+    });
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
+  });
+
+  it("returns unauthorized when createTeam is called logged out", async () => {
+    requireSessionMock.mockRejectedValueOnce(
+      new (await import("./session")).AuthError("You must be signed in"),
+    );
+    const result = await workspaces.createTeam({ name: "Nope" });
+    expect(result).toEqual({
+      success: false,
+      error: "You must be signed in",
+    });
+  });
+
+  it("rethrows unexpected errors from requireSession", async () => {
+    requireSessionMock.mockRejectedValueOnce(new Error("db down"));
+    await expect(workspaces.createTeam({ name: "Nope" })).rejects.toThrow(
+      "db down",
+    );
+  });
+
+  it("zodErrorMessage reads the first issue and rejects an empty list", () => {
+    expect(() => workspaces.zodErrorMessage({ issues: [] })).toThrow(
+      "Missing validation issue",
+    );
+    expect(
+      workspaces.zodErrorMessage({
+        issues: [{ message: "Team name is required" }],
+      }),
+    ).toBe("Team name is required");
+  });
+
+  it("teamSlugCandidates returns the base slug then unique suffixes", () => {
+    const slugs = workspaces.teamSlugCandidates("hello-world");
+    expect(slugs).toHaveLength(8);
+    expect(slugs[0]).toBe("hello-world");
+    expect(slugs.slice(1).every((slug) => slug.startsWith("hello-world-"))).toBe(
+      true,
+    );
+    expect(slugs.slice(1).every((slug) => slug.length > "hello-world-".length)).toBe(
+      true,
+    );
+    expect(new Set(slugs).size).toBe(8);
   });
 });

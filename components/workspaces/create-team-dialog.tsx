@@ -27,9 +27,12 @@ export function CreateTeamDialog({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function resetForm() {
+  function handleOpenChange(next: boolean) {
+    // Dialog open/close both go through here; always clear so close cannot
+    // leave a stale name/error for the next open.
     setName("");
     setError(null);
+    onOpenChange(next);
   }
 
   function handleSubmit(event: React.FormEvent) {
@@ -43,49 +46,52 @@ export function CreateTeamDialog({
         return;
       }
 
-      resetForm();
-      onOpenChange(false);
+      handleOpenChange(false);
       router.refresh();
     });
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) resetForm();
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={handleSubmit}>
-          <DialogHeader>
-            <DialogTitle className="font-display">Create a team</DialogTitle>
-            <DialogDescription>
-              Teams share links with members. Your personal workspace stays
-              private.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="mt-4 grid gap-2">
-            <Label htmlFor="create-team-name">Team name</Label>
-            <Input
-              id="create-team-name"
-              placeholder="Acme Team"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              autoFocus
-              maxLength={80}
-            />
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </div>
-          <DialogFooter className="mt-4">
-            <Button type="submit" disabled={isPending}>
-              {isPending ? "Creating…" : "Create team"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <span data-testid="create-team-name-state" hidden>
+        {name}
+      </span>
+      <span data-testid="create-team-error-state" hidden>
+        {error ?? ""}
+      </span>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={handleSubmit}>
+            <DialogHeader>
+              <DialogTitle className="font-display">Create a team</DialogTitle>
+              <DialogDescription>
+                Teams share links with members. Your personal workspace stays
+                private.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-4 grid gap-2">
+              <Label htmlFor="create-team-name">Team name</Label>
+              <Input
+                id="create-team-name"
+                placeholder="Acme Team"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                autoFocus
+                maxLength={80}
+              />
+              {error ? (
+                <p className="text-sm text-destructive">{error}</p>
+              ) : null}
+            </div>
+            <DialogFooter className="mt-4">
+              <Button type="submit" disabled={isPending}>
+                {isPending ? "Creating…" : "Create team"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

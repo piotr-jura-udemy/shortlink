@@ -25,7 +25,6 @@ export function WorkspaceSwitcher({
 }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -39,7 +38,6 @@ export function WorkspaceSwitcher({
     }
 
     setError(null);
-    setMenuOpen(false);
     startTransition(async () => {
       const result = await switchWorkspace({ organizationId });
       if (!result.success) {
@@ -57,7 +55,7 @@ export function WorkspaceSwitcher({
   return (
     <>
       <div className="flex flex-col items-stretch gap-1">
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
@@ -105,7 +103,6 @@ export function WorkspaceSwitcher({
             <DropdownMenuItem
               onClick={() => {
                 setError(null);
-                setMenuOpen(false);
                 setCreateOpen(true);
               }}
             >

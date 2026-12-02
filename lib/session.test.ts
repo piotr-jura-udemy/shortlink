@@ -8,19 +8,32 @@ import type { db as Db } from "./db";
 import type * as SchemaModule from "./schema";
 import type * as SessionModule from "./session";
 
-const { getSessionMock, setActiveOrganizationMock } = vi.hoisted(() => ({
-  getSessionMock: vi.fn(),
-  setActiveOrganizationMock: vi.fn(),
-}));
+const {
+  getSessionMock,
+  setActiveOrganizationMock,
+  ensurePersonalOrganizationMock,
+  headersMock,
+  headerStore,
+} = vi.hoisted(() => {
+  const headerStore = new Headers({ "x-test": "1" });
+  return {
+    getSessionMock: vi.fn(),
+    setActiveOrganizationMock: vi.fn(),
+    ensurePersonalOrganizationMock: vi.fn(),
+    headersMock: vi.fn(async () => headerStore),
+    headerStore,
+  };
+});
 
 vi.mock("next/headers", () => ({
-  headers: vi.fn(async () => new Headers()),
+  headers: headersMock,
 }));
 
 vi.mock("./auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./auth")>();
   return {
     ...actual,
+    ensurePersonalOrganization: ensurePersonalOrganizationMock,
     auth: {
       api: {
         getSession: getSessionMock,
@@ -120,11 +133,30 @@ describe("active organization membership", () => {
   beforeEach(() => {
     getSessionMock.mockReset();
     setActiveOrganizationMock.mockReset();
+    ensurePersonalOrganizationMock.mockReset();
+    ensurePersonalOrganizationMock.mockResolvedValue(personalOrgId);
     setActiveOrganizationMock.mockResolvedValue(null);
   });
 
   afterAll(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("getSession forwards next/headers into Better Auth", async () => {
+    getSessionMock.mockResolvedValue(sessionWithActiveOrg(personalOrgId));
+
+    await session.getSession();
+
+    expect(getSessionMock).toHaveBeenCalledWith({ headers: headerStore });
+  });
+
+  it("requireSession throws when there is no session", async () => {
+    getSessionMock.mockResolvedValue(null);
+
+    await expect(session.requireSession()).rejects.toMatchObject({
+      name: "AuthError",
+      message: "You must be signed in",
+    });
   });
 
   it("keeps the active organization when the user is a member", async () => {
@@ -154,6 +186,11 @@ describe("active organization membership", () => {
     expect(organizationId).not.toBe(foreignOrgId);
     expect(organizationId).not.toBe(teamOrgId);
     expect(organizationId).toBe(personalOrgId);
+    expect(ensurePersonalOrganizationMock).toHaveBeenCalledWith({
+      id: userId,
+      name: "Member",
+      email: "member@example.com",
+    });
     expect(setActiveOrganizationMock).toHaveBeenCalledWith(
       expect.objectContaining({ body: { organizationId: personalOrgId } }),
     );
@@ -166,5 +203,29 @@ describe("active organization membership", () => {
 
     expect(restored).toBe(personalOrgId);
     expect(restored).not.toBe(teamOrgId);
+  });
+
+  it("restoreActiveOrganization returns null when personal restore fails", async () => {
+    ensurePersonalOrganizationMock.mockRejectedValueOnce(
+      new Error("could not ensure"),
+    );
+
+    const restored = await session.restoreActiveOrganization(
+      sessionWithActiveOrg(null) as never,
+    );
+
+    expect(restored).toBeNull();
+  });
+
+  it("requireActiveOrganization throws when no organization can be restored", async () => {
+    getSessionMock.mockResolvedValue(sessionWithActiveOrg(null));
+    ensurePersonalOrganizationMock.mockRejectedValueOnce(
+      new Error("could not ensure"),
+    );
+
+    await expect(session.requireActiveOrganization()).rejects.toMatchObject({
+      name: "AuthError",
+      message: "No active organization",
+    });
   });
 });
