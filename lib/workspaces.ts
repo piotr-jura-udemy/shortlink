@@ -9,6 +9,11 @@ import { db } from "./db";
 import { member, organization, session as sessionTable } from "./schema";
 import { AuthError, requireSession, type Session } from "./session";
 import {
+  slugifyTeam,
+  teamSlugCandidates,
+  zodErrorMessage,
+} from "./workspace-helpers";
+import {
   createTeamSchema,
   switchWorkspaceSchema,
 } from "./workspace-schemas";
@@ -25,43 +30,11 @@ export type WorkspaceActionResult =
   | { success: true; workspace: Workspace }
   | { success: false; error: string };
 
-/** Exported for unit tests — keep createTeam slug behavior locked down. */
-export function slugifyTeam(input: string): string {
-  // Collapse runs of non-alnum to a single "-" first, so edge trim only needs
-  // to strip one leading/trailing hyphen.
-  const base = input
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 48);
-  return base.length > 0 ? base : "team";
-}
-
 function authFailure(error: unknown): WorkspaceActionResult {
   if (error instanceof AuthError) {
     return { success: false, error: error.message };
   }
   throw error;
-}
-
-/** Exported for unit tests. */
-export function zodErrorMessage(error: {
-  issues: Array<{ message: string }>;
-}): string {
-  const first = error.issues[0];
-  if (!first) {
-    throw new Error("Missing validation issue");
-  }
-  return first.message;
-}
-
-/** Exported for unit tests. */
-export function teamSlugCandidates(baseSlug: string): string[] {
-  const slugs = [baseSlug];
-  for (let i = 0; i < 7; i += 1) {
-    slugs.push(`${baseSlug}-${nanoid(6)}`);
-  }
-  return slugs;
 }
 
 /**

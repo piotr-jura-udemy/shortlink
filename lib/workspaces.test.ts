@@ -250,15 +250,7 @@ describe("workspaces", () => {
     expect(sessions[0]?.activeOrganizationId).toBe(result.workspace.id);
   });
 
-  it("slugifies punctuation, casing, and empty names for team slugs", async () => {
-    expect(workspaces.slugifyTeam("--Hello!!!World--")).toBe("hello-world");
-    expect(workspaces.slugifyTeam("!!!")).toBe("team");
-    expect(workspaces.slugifyTeam("MiXeD Case")).toBe("mixed-case");
-    const longSlug = workspaces.slugifyTeam(`prefix-${"a".repeat(60)}`);
-    expect(longSlug.length).toBe(48);
-    expect(longSlug.startsWith("prefix-")).toBe(true);
-    expect(longSlug).toBe(`prefix-${"a".repeat(60)}`.slice(0, 48));
-
+  it("creates teams with slugified names including fallbacks", async () => {
     const punctuated = await workspaces.createTeam({
       name: "--Hello!!!World--",
     });
@@ -406,27 +398,4 @@ describe("workspaces", () => {
     );
   });
 
-  it("zodErrorMessage reads the first issue and rejects an empty list", () => {
-    expect(() => workspaces.zodErrorMessage({ issues: [] })).toThrow(
-      "Missing validation issue",
-    );
-    expect(
-      workspaces.zodErrorMessage({
-        issues: [{ message: "Team name is required" }],
-      }),
-    ).toBe("Team name is required");
-  });
-
-  it("teamSlugCandidates returns the base slug then unique suffixes", () => {
-    const slugs = workspaces.teamSlugCandidates("hello-world");
-    expect(slugs).toHaveLength(8);
-    expect(slugs[0]).toBe("hello-world");
-    expect(slugs.slice(1).every((slug) => slug.startsWith("hello-world-"))).toBe(
-      true,
-    );
-    expect(slugs.slice(1).every((slug) => slug.length > "hello-world-".length)).toBe(
-      true,
-    );
-    expect(new Set(slugs).size).toBe(8);
-  });
 });
