@@ -9,6 +9,8 @@ import {
 import { db } from "./db";
 import { member } from "./schema";
 
+export type { Session };
+
 export class AuthError extends Error {
   constructor(message = "Unauthorized") {
     super(message);
