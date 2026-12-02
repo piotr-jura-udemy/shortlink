@@ -127,6 +127,51 @@ describe("WorkspaceSwitcher", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  it("ignores a second switch while the first is still pending", async () => {
+    let resolveSwitch: (value: {
+      success: true;
+      workspace: typeof team;
+    }) => void = () => {};
+    switchWorkspaceMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSwitch = resolve;
+        }),
+    );
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Launch Crew/ }));
+
+    await waitFor(() => {
+      expect(switchWorkspaceMock).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Switch workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    // Trigger stays disabled during the in-flight switch; clicking it must not
+    // open the menu or start another switchWorkspace call.
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    expect(screen.queryByRole("menuitem", { name: /Launch Crew/ })).toBeNull();
+    expect(switchWorkspaceMock).toHaveBeenCalledTimes(1);
+
+    resolveSwitch({ success: true, workspace: team });
+    await waitFor(() => {
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("surfaces switch errors without refreshing, then clears them on retry", async () => {
     switchWorkspaceMock
       .mockResolvedValueOnce({
@@ -153,6 +198,13 @@ describe("WorkspaceSwitcher", () => {
         "Organization not found",
       );
     });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Switch workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
     expect(refreshMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
@@ -185,11 +237,15 @@ describe("WorkspaceSwitcher", () => {
         "Organization not found",
       );
     });
-
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Switch workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Create team" }));
-
-    await waitFor(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create team" }));    await waitFor(() => {
       expect(screen.getByRole("dialog")).toBeTruthy();
     });
     expect(screen.queryByText("Organization not found")).toBeNull();

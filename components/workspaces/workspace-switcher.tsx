@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { switchWorkspace, type Workspace } from "@/lib/workspaces";
@@ -26,26 +26,29 @@ export function WorkspaceSwitcher({
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
 
   const active =
     workspaces.find((workspace) => workspace.id === activeWorkspaceId) ??
     workspaces[0];
 
-  function handleSwitch(organizationId: string) {
+  async function handleSwitch(organizationId: string) {
     if (organizationId === activeWorkspaceId || isPending) {
       return;
     }
 
     setError(null);
-    startTransition(async () => {
+    setIsPending(true);
+    try {
       const result = await switchWorkspace({ organizationId });
       if (!result.success) {
         setError(result.error);
         return;
       }
       router.refresh();
-    });
+    } finally {
+      setIsPending(false);
+    }
   }
 
   if (!active) {
