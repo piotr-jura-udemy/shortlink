@@ -69,6 +69,10 @@ describe("CreateTeamDialog", () => {
       expect(screen.getByRole("button", { name: "Creating…" })).toBeTruthy();
     });
 
+    // Form submit while pending must not start another createTeam call.
+    fireEvent.submit(screen.getByLabelText("Team name").closest("form")!);
+    expect(createTeamMock).toHaveBeenCalledTimes(1);
+
     resolveCreate({
       success: true,
       workspace: {
@@ -83,6 +87,45 @@ describe("CreateTeamDialog", () => {
     await waitFor(() => {
       expect(refreshMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("clears pending when the dialog closes mid-request", async () => {
+    createTeamMock.mockImplementation(() => new Promise(() => {}));
+
+    function Controlled() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Reopen
+          </button>
+          <CreateTeamDialog open={open} onOpenChange={setOpen} />
+        </>
+      );
+    }
+
+    render(<Controlled />);
+    fireEvent.change(screen.getByLabelText("Team name"), {
+      target: { value: "Launch" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Creating…" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create team",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 
   it("clears a previous error synchronously when submitting again", async () => {
@@ -208,7 +251,11 @@ describe("CreateTeamDialog", () => {
     ).toBe("");
   });
 
-  it("prevents the default form submit", () => {
+  it("prevents the default form submit", async () => {
+    createTeamMock.mockResolvedValue({
+      success: false,
+      error: "Team name is required",
+    });
     render(<Harness />);
     const form = screen.getByLabelText("Team name").closest("form");
     expect(form).toBeTruthy();
@@ -216,5 +263,8 @@ describe("CreateTeamDialog", () => {
     const event = new Event("submit", { bubbles: true, cancelable: true });
     form!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => {
+      expect(createTeamMock).toHaveBeenCalled();
+    });
   });
 });

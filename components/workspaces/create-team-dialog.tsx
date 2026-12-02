@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createTeam } from "@/lib/workspaces";
 import { Button } from "@/components/ui/button";
@@ -25,21 +25,25 @@ export function CreateTeamDialog({
   const router = useRouter();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
 
   function handleOpenChange(next: boolean) {
     // Dialog open/close both go through here; always clear so close cannot
     // leave a stale name/error for the next open.
     setName("");
     setError(null);
+    setIsPending(false);
     onOpenChange(next);
   }
 
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (isPending) {
+      return;
+    }
     setError(null);
-
-    startTransition(async () => {
+    setIsPending(true);
+    try {
       const created = await createTeam({ name });
       if (!created.success) {
         setError(created.error);
@@ -48,7 +52,9 @@ export function CreateTeamDialog({
 
       handleOpenChange(false);
       router.refresh();
-    });
+    } finally {
+      setIsPending(false);
+    }
   }
 
   return (
