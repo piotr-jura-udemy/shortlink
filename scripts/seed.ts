@@ -154,6 +154,7 @@ async function main() {
       name: seedUser.orgName,
       slug: seedUser.orgSlug,
       createdAt: now,
+      isPersonal: true,
     });
     await db.insert(member).values({
       id: nanoid(),

@@ -73,7 +73,8 @@ async function isMember(userId: string, organizationId: string) {
 /**
  * Return the session's active organization only if the user is still a
  * member of it. Otherwise (missing, or membership revoked while the session
- * lived on) restore the user's personal org and set it active on the session.
+ * lived on) restore the user's personal workspace (`isPersonal`) and set it
+ * active on the session — never an arbitrary team membership.
  */
 export async function restoreActiveOrganization(
   session: Session,

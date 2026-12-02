@@ -67,13 +67,17 @@ describe("drizzle upgrade from pre-auth DB", () => {
     const colNames = cols.rows.map((r) => String(r.name));
     expect(colNames).toContain("organization_id");
 
+    const orgCols = await client.execute("PRAGMA table_info(organization)");
+    const orgColNames = orgCols.rows.map((r) => String(r.name));
+    expect(orgColNames).toContain("is_personal");
+
     const links = await client.execute("SELECT COUNT(*) AS c FROM links");
     expect(Number(links.rows[0]?.c)).toBe(0);
 
     const migrations = await client.execute(
       "SELECT COUNT(*) AS c FROM __drizzle_migrations",
     );
-    expect(Number(migrations.rows[0]?.c)).toBe(3);
+    expect(Number(migrations.rows[0]?.c)).toBe(4);
     client.close();
   });
 });
