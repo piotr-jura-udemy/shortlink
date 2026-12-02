@@ -63,7 +63,12 @@ describe("workspaces", () => {
   function sessionFor(activeOrganizationId: string | null = personalOrgId) {
     return {
       user: { id: userId, name: "Workspace User", email: "ws@example.com" },
-      session: { id: "sess-ws", userId, activeOrganizationId },
+      session: {
+        id: "sess-ws",
+        token: "token-ws",
+        userId,
+        activeOrganizationId,
+      },
     };
   }
 
@@ -149,6 +154,15 @@ describe("workspaces", () => {
         createdAt: now,
       },
     ]);
+    await db.insert(schema.session).values({
+      id: "sess-ws",
+      token: "token-ws",
+      userId,
+      expiresAt: new Date(now.getTime() + 60_000),
+      createdAt: now,
+      updatedAt: now,
+      activeOrganizationId: personalOrgId,
+    });
   });
 
   beforeEach(() => {
@@ -201,6 +215,11 @@ describe("workspaces", () => {
       isPersonal: false,
       role: "owner",
     });
+    expect(setActiveOrganizationMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: { organizationId: result.workspace.id },
+      }),
+    );
     expect(revalidatePathMock).toHaveBeenCalledWith("/app");
 
     const rows = await db
@@ -220,6 +239,13 @@ describe("workspaces", () => {
       userId,
       role: "owner",
     });
+
+    const sessions = await db
+      .select()
+      .from(schema.session)
+      .where(eq(schema.session.token, "token-ws"));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.activeOrganizationId).toBe(result.workspace.id);
   });
 
   it("rejects an empty team name", async () => {
@@ -228,6 +254,7 @@ describe("workspaces", () => {
       success: false,
       error: "Team name is required",
     });
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
@@ -248,6 +275,12 @@ describe("workspaces", () => {
       expect.objectContaining({ body: { organizationId: teamOrgId } }),
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/app");
+
+    const sessions = await db
+      .select()
+      .from(schema.session)
+      .where(eq(schema.session.token, "token-ws"));
+    expect(sessions[0]?.activeOrganizationId).toBe(teamOrgId);
   });
 
   it("rejects switching to an organization the user does not belong to", async () => {

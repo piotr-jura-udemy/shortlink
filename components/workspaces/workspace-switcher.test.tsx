@@ -1,0 +1,192 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTeam, switchWorkspace } from "@/lib/workspaces";
+import { WorkspaceSwitcher } from "./workspace-switcher";
+
+const refreshMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: refreshMock }),
+}));
+
+vi.mock("@/lib/workspaces", () => ({
+  createTeam: vi.fn(),
+  switchWorkspace: vi.fn(),
+}));
+
+const createTeamMock = vi.mocked(createTeam);
+const switchWorkspaceMock = vi.mocked(switchWorkspace);
+
+function openCreateTeamDialog() {
+  fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Create team" }));
+}
+
+const personal = {
+  id: "org_personal",
+  name: "Ada's workspace",
+  slug: "ada-s-workspace",
+  isPersonal: true,
+  role: "owner",
+};
+
+const team = {
+  id: "org_team",
+  name: "Launch Crew",
+  slug: "launch-crew",
+  isPersonal: false,
+  role: "owner",
+};
+
+describe("WorkspaceSwitcher", () => {
+  beforeEach(() => {
+    createTeamMock.mockReset();
+    switchWorkspaceMock.mockReset();
+    refreshMock.mockReset();
+  });
+
+  it("shows the active workspace name", () => {
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={team.id}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Switch workspace" }).textContent,
+    ).toContain("Launch Crew");
+  });
+
+  it("switches to another workspace and refreshes", async () => {
+    switchWorkspaceMock.mockResolvedValue({
+      success: true,
+      workspace: personal,
+    });
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={team.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Ada's workspace/ }));
+
+    await waitFor(() => {
+      expect(switchWorkspaceMock).toHaveBeenCalledWith({
+        organizationId: personal.id,
+      });
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not switch when the active workspace is selected again", async () => {
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Ada's workspace/ }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(switchWorkspaceMock).not.toHaveBeenCalled();
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces switch errors without refreshing", async () => {
+    switchWorkspaceMock.mockResolvedValue({
+      success: false,
+      error: "Organization not found",
+    });
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal, team]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Launch Crew/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Organization not found",
+      );
+    });
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a team and refreshes into the new active workspace", async () => {
+    createTeamMock.mockResolvedValue({
+      success: true,
+      workspace: {
+        id: "org_new",
+        name: "New Team",
+        slug: "new-team",
+        isPersonal: false,
+        role: "owner",
+      },
+    });
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    openCreateTeamDialog();
+
+    fireEvent.change(screen.getByLabelText("Team name"), {
+      target: { value: "  New Team  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+
+    await waitFor(() => {
+      expect(createTeamMock).toHaveBeenCalledWith({ name: "  New Team  " });
+    });
+    expect(switchWorkspaceMock).not.toHaveBeenCalled();
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("shows create errors and does not refresh", async () => {
+    createTeamMock.mockResolvedValue({
+      success: false,
+      error: "Team name is required",
+    });
+
+    render(
+      <WorkspaceSwitcher
+        workspaces={[personal]}
+        activeWorkspaceId={personal.id}
+      />,
+    );
+
+    openCreateTeamDialog();
+
+    fireEvent.change(screen.getByLabelText("Team name"), {
+      target: { value: "   " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Team name is required")).toBeTruthy();
+    });
+    expect(switchWorkspaceMock).not.toHaveBeenCalled();
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+});
