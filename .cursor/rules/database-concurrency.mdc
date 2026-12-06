@@ -1,0 +1,15 @@
+---
+description: Require engineering practices for SQLite, Drizzle schemas, migrations, atomic operations, and concurrency
+globs: lib/**/*.ts, drizzle/**/*.sql, scripts/**/*.ts, drizzle.config.ts
+alwaysApply: false
+---
+
+# Database, Atomicity & Concurrency
+
+Before writing, changing, or reviewing database queries, transactions, Drizzle schemas, or SQLite migrations, read `@docs/practices/engineering.md` and follow:
+
+- **Section 1 — Atomicity & Concurrency**
+- **Section 2 — SQLite & Drizzle Hygiene**
+- **Section 4 — Error Handling & Query Discipline**
+
+Do not duplicate or override rules here — `@docs/practices/engineering.md` is the single source of truth.
