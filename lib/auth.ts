@@ -9,6 +9,7 @@ import { ipAddressOptionsFromEnv } from "./auth-ip";
 import { db } from "./db";
 import * as schema from "./schema";
 import { consumeSignInAttempt } from "./sign-in-throttle";
+import { isSqliteUniqueConstraintError } from "./sqlite-errors";
 
 /**
  * Invites are out of scope (ADR 0003) and there is no email verification, so
@@ -16,6 +17,12 @@ import { consumeSignInAttempt } from "./sign-in-throttle";
  * HTTP surface until an invite flow is designed.
  */
 const DISABLED_ORGANIZATION_PATHS = [
+  "/organization/create",
+  "/organization/delete",
+  "/organization/update",
+  "/organization/leave",
+  "/organization/add-member",
+  "/organization/set-active",
   "/organization/invite-member",
   "/organization/accept-invitation",
   "/organization/reject-invitation",
@@ -108,25 +115,30 @@ async function createPersonalOrganization(user: {
     const now = new Date();
 
     try {
-      await db.insert(schema.organization).values({
-        id: orgId,
-        name: `${displayName}'s workspace`,
-        slug,
-        createdAt: now,
-        isPersonal: true,
-      });
-      await db.insert(schema.member).values({
-        id: nanoid(),
-        organizationId: orgId,
-        userId: user.id,
-        role: "owner",
-        createdAt: now,
+      await db.transaction(async (tx) => {
+        await tx.insert(schema.organization).values({
+          id: orgId,
+          name: `${displayName}'s workspace`,
+          slug,
+          createdAt: now,
+          isPersonal: true,
+        });
+        await tx.insert(schema.member).values({
+          id: nanoid(),
+          organizationId: orgId,
+          userId: user.id,
+          role: "owner",
+          createdAt: now,
+        });
       });
       return orgId;
-    } catch {
+    } catch (error) {
+      if (!isSqliteUniqueConstraintError(error)) {
+        throw error;
+      }
       const recovered = await getPersonalOrganizationId(user.id);
       if (recovered) return recovered;
-      // Slug collision or transient conflict — retry with a new slug.
+      // Slug collision — retry with a new slug.
     }
   }
 
