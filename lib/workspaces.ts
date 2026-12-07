@@ -8,6 +8,7 @@ import { auth } from "./auth";
 import { db } from "./db";
 import { member, organization, session as sessionTable } from "./schema";
 import { AuthError, requireSession, type Session } from "./session";
+import { isSqliteUniqueConstraintError } from "./sqlite-errors";
 import {
   slugifyTeam,
   teamSlugCandidates,
@@ -41,22 +42,54 @@ function authFailure(error: unknown): WorkspaceActionResult {
  * Persist active workspace on the session row, then ask Better Auth to refresh
  * the session cookie. Direct DB update is required because `setActiveOrganization`
  * alone has been observed not to stick when invoked from Next.js Server Actions.
+ *
+ * Scoped strictly by session token — never by userId (which would mutate every device).
  */
 async function activateWorkspace(session: Session, organizationId: string) {
   const token = session.session.token;
-  await db
+  if (!token) {
+    throw new Error("Session token is required");
+  }
+
+  const previousActiveOrganizationId =
+    session.session.activeOrganizationId ?? null;
+
+  const updated = await db
     .update(sessionTable)
     .set({ activeOrganizationId: organizationId })
-    .where(
-      token
-        ? eq(sessionTable.token, token)
-        : eq(sessionTable.userId, session.user.id),
-    );
+    .where(eq(sessionTable.token, token))
+    .returning({ id: sessionTable.id });
 
-  await auth.api.setActiveOrganization({
-    body: { organizationId },
-    headers: await headers(),
-  });
+  if (!updated[0]) {
+    throw new Error("Session not found");
+  }
+
+  try {
+    await auth.api.setActiveOrganization({
+      body: { organizationId },
+      headers: await headers(),
+    });
+  } catch (error) {
+    try {
+      await db
+        .update(sessionTable)
+        .set({ activeOrganizationId: previousActiveOrganizationId })
+        .where(
+          and(
+            eq(sessionTable.token, token),
+            eq(sessionTable.activeOrganizationId, organizationId),
+          ),
+        )
+        .returning({ id: sessionTable.id });
+    } catch (rollbackError) {
+      console.error("Failed to revert active organization after cookie refresh error", {
+        sessionId: session.session.id,
+        organizationId,
+        rollbackError,
+      });
+    }
+    throw error;
+  }
 }
 
 export async function listWorkspaces(): Promise<Workspace[]> {
@@ -101,51 +134,61 @@ export async function createTeam(
     const orgId = nanoid();
 
     try {
-      await db.insert(organization).values({
-        id: orgId,
-        name: parsed.data.name,
-        slug,
-        createdAt: now,
-        isPersonal: false,
-      });
-      await db.insert(member).values({
-        id: nanoid(),
-        organizationId: orgId,
-        userId: session.user.id,
-        role: "owner",
-        createdAt: now,
-      });
-
-      try {
-        await activateWorkspace(session, orgId);
-      } catch (error) {
-        // Roll back the team if we cannot make it active — otherwise /app
-        // would list a team the session never switched into.
-        await db.delete(member).where(eq(member.organizationId, orgId));
-        await db.delete(organization).where(eq(organization.id, orgId));
-        return {
-          success: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Could not activate team",
-        };
-      }
-
-      revalidatePath("/app");
-      return {
-        success: true,
-        workspace: {
+      await db.transaction(async (tx) => {
+        await tx.insert(organization).values({
           id: orgId,
           name: parsed.data.name,
           slug,
+          createdAt: now,
           isPersonal: false,
+        });
+        await tx.insert(member).values({
+          id: nanoid(),
+          organizationId: orgId,
+          userId: session.user.id,
           role: "owner",
-        },
-      };
-    } catch {
-      // Slug collision — retry with a new slug.
+          createdAt: now,
+        });
+      });
+    } catch (error) {
+      if (isSqliteUniqueConstraintError(error)) {
+        continue;
+      }
+      throw error;
     }
+
+    try {
+      await activateWorkspace(session, orgId);
+    } catch (error) {
+      // Cascade deletes members; one statement so a crash cannot orphan the org.
+      try {
+        await db.delete(organization).where(eq(organization.id, orgId));
+      } catch (rollbackError) {
+        console.error("Failed to roll back team after activate error", {
+          orgId,
+          rollbackError,
+        });
+      }
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not activate team",
+      };
+    }
+
+    revalidatePath("/app");
+    return {
+      success: true,
+      workspace: {
+        id: orgId,
+        name: parsed.data.name,
+        slug,
+        isPersonal: false,
+        role: "owner",
+      },
+    };
   }
 
   return { success: false, error: "Could not create team" };
