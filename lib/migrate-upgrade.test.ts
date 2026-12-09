@@ -70,6 +70,37 @@ describe("drizzle upgrade from pre-auth DB", () => {
     const orgCols = await client.execute("PRAGMA table_info(organization)");
     const orgColNames = orgCols.rows.map((r) => String(r.name));
     expect(orgColNames).toContain("is_personal");
+    const isPersonal = orgCols.rows.find((r) => String(r.name) === "is_personal");
+    expect(String(isPersonal?.dflt_value)).toMatch(/false|0/i);
+
+    const linksFk = await client.execute("PRAGMA foreign_key_list(links)");
+    expect(
+      linksFk.rows.some(
+        (r) =>
+          String(r.table) === "organization" &&
+          String(r.from) === "organization_id" &&
+          String(r.on_delete).toLowerCase() === "cascade",
+      ),
+    ).toBe(true);
+
+    const sessionFk = await client.execute("PRAGMA foreign_key_list(session)");
+    expect(
+      sessionFk.rows.some(
+        (r) =>
+          String(r.table) === "organization" &&
+          String(r.from) === "active_organization_id" &&
+          String(r.on_delete).toLowerCase() === "set null",
+      ),
+    ).toBe(true);
+
+    const indexes = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type='index' ORDER BY name",
+    );
+    const indexNames = indexes.rows.map((r) => String(r.name));
+    expect(indexNames).toContain("member_organization_id_user_id_unique");
+    expect(indexNames).toContain("account_provider_id_account_id_unique");
+    expect(indexNames).toContain("links_organization_id_created_at_idx");
+    expect(indexNames).toContain("session_user_id_idx");
 
     const links = await client.execute("SELECT COUNT(*) AS c FROM links");
     expect(Number(links.rows[0]?.c)).toBe(0);
@@ -77,7 +108,7 @@ describe("drizzle upgrade from pre-auth DB", () => {
     const migrations = await client.execute(
       "SELECT COUNT(*) AS c FROM __drizzle_migrations",
     );
-    expect(Number(migrations.rows[0]?.c)).toBe(4);
+    expect(Number(migrations.rows[0]?.c)).toBe(5);
     client.close();
   });
 });

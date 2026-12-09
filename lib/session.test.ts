@@ -205,27 +205,26 @@ describe("active organization membership", () => {
     expect(restored).not.toBe(teamOrgId);
   });
 
-  it("restoreActiveOrganization returns null when personal restore fails", async () => {
+  it("restoreActiveOrganization propagates unexpected personal restore failures", async () => {
     ensurePersonalOrganizationMock.mockRejectedValueOnce(
       new Error("could not ensure"),
     );
 
-    const restored = await session.restoreActiveOrganization(
-      sessionWithActiveOrg(null) as never,
-    );
-
-    expect(restored).toBeNull();
+    await expect(
+      session.restoreActiveOrganization(
+        sessionWithActiveOrg(null) as never,
+      ),
+    ).rejects.toThrow("could not ensure");
   });
 
-  it("requireActiveOrganization throws when no organization can be restored", async () => {
+  it("requireActiveOrganization propagates unexpected restore failures", async () => {
     getSessionMock.mockResolvedValue(sessionWithActiveOrg(null));
     ensurePersonalOrganizationMock.mockRejectedValueOnce(
       new Error("could not ensure"),
     );
 
-    await expect(session.requireActiveOrganization()).rejects.toMatchObject({
-      name: "AuthError",
-      message: "No active organization",
-    });
+    await expect(session.requireActiveOrganization()).rejects.toThrow(
+      "could not ensure",
+    );
   });
 });

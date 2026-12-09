@@ -24,18 +24,18 @@ export async function findPublicLinkBySlug(
   return rows[0];
 }
 
+/**
+ * Best-effort click counter for the redirect hot path. Failures (busy, deleted
+ * row, etc.) must not block the redirect.
+ */
 export async function incrementPublicLinkClicks(id: string): Promise<void> {
-  await db
-    .update(links)
-    .set({ clicks: sql`${links.clicks} + 1` })
-    .where(eq(links.id, id));
-}
-
-export async function slugIsTaken(slug: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: links.id })
-    .from(links)
-    .where(eq(links.slug, slug))
-    .limit(1);
-  return Boolean(rows[0]);
+  try {
+    await db
+      .update(links)
+      .set({ clicks: sql`${links.clicks} + 1` })
+      .where(eq(links.id, id))
+      .returning({ id: links.id });
+  } catch (error) {
+    console.error("Failed to increment link clicks", { id, error });
+  }
 }
