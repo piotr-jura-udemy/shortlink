@@ -35,29 +35,28 @@ export async function requireSession(): Promise<Session> {
 /**
  * Per-request dedupe: layout and page data loaders share one restore.
  * Keyed by userId so distinct Session object identities still coalesce.
+ *
+ * Failures from ensurePersonalOrganization / setActiveOrganization propagate —
+ * callers must not treat unexpected DB errors as "no organization".
  */
 const restoreByUserId = cache(
   async (
     userId: string,
     name: string,
     email: string,
-  ): Promise<string | null> => {
-    try {
-      const organizationId = await ensurePersonalOrganization({
-        id: userId,
-        name,
-        email,
-      });
+  ): Promise<string> => {
+    const organizationId = await ensurePersonalOrganization({
+      id: userId,
+      name,
+      email,
+    });
 
-      await auth.api.setActiveOrganization({
-        body: { organizationId },
-        headers: await headers(),
-      });
+    await auth.api.setActiveOrganization({
+      body: { organizationId },
+      headers: await headers(),
+    });
 
-      return organizationId;
-    } catch {
-      return null;
-    }
+    return organizationId;
   },
 );
 

@@ -29,6 +29,13 @@
       "when": 1795891043310,
       "tag": "0003_personal-vs-team-workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796570951211,
+      "tag": "0004_schema-concurrency-hardening",
+      "breakpoints": true
     }
   ]
 }

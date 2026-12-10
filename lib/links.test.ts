@@ -201,6 +201,90 @@ describe("getLinks({ query })", () => {
     expect(created.success).toBe(true);
     if (created.success) {
       expect(created.link.organizationId).toBe(orgA);
+      expect(created.link.slug).toBe("brand-new");
+      expect(created.link.url).toBe("https://example.com/new");
     }
+  });
+
+  it("rejects a custom slug that is already taken", async () => {
+    await seed([
+      { id: "1", slug: "taken", url: "https://example.com/a" },
+    ]);
+
+    const created = await createLink({
+      url: "https://example.com/b",
+      slug: "taken",
+    });
+    expect(created).toEqual({
+      success: false,
+      error: "This slug is already taken",
+    });
+  });
+
+  it("auto-generates a slug when none is provided", async () => {
+    const created = await createLink({
+      url: "https://example.com/auto",
+    });
+    expect(created.success).toBe(true);
+    if (created.success) {
+      expect(created.link.slug.length).toBeGreaterThan(0);
+      expect(created.link.organizationId).toBe(orgA);
+    }
+  });
+
+  it("updates a link atomically and returns the row", async () => {
+    await seed([
+      { id: "upd-1", slug: "before", url: "https://example.com/before" },
+    ]);
+
+    const updated = await updateLink({
+      id: "upd-1",
+      url: "https://example.com/after",
+      slug: "after",
+    });
+    expect(updated.success).toBe(true);
+    if (updated.success) {
+      expect(updated.link).toMatchObject({
+        id: "upd-1",
+        url: "https://example.com/after",
+        slug: "after",
+        organizationId: orgA,
+      });
+    }
+  });
+
+  it("rejects update when the new slug is already taken", async () => {
+    await seed([
+      { id: "u1", slug: "keep", url: "https://example.com/a" },
+      { id: "u2", slug: "taken", url: "https://example.com/b" },
+    ]);
+
+    const updated = await updateLink({
+      id: "u1",
+      url: "https://example.com/a",
+      slug: "taken",
+    });
+    expect(updated).toEqual({
+      success: false,
+      error: "This slug is already taken",
+    });
+  });
+
+  it("deletes a link only when a matching row is returned", async () => {
+    await seed([
+      { id: "del-1", slug: "gone", url: "https://example.com/gone" },
+    ]);
+
+    const deleted = await deleteLink("del-1");
+    expect(deleted).toEqual({ success: true });
+
+    const remaining = await db.select().from(links);
+    expect(remaining).toHaveLength(0);
+
+    const missing = await deleteLink("del-1");
+    expect(missing).toEqual({
+      success: false,
+      error: "Link not found",
+    });
   });
 });

@@ -6,7 +6,6 @@
  *   npm run db:seed
  *   npm run db:seed -- --force   # replace existing rows
  */
-import { createClient } from "@libsql/client";
 import { hashPassword } from "better-auth/crypto";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
@@ -22,9 +21,11 @@ import {
   organization,
   rateLimit,
   session,
+  signInAttempt,
   user,
   verification,
 } from "../lib/schema";
+import { createSqliteClient } from "../lib/sqlite-client";
 
 export const SEED_USERS = [
   {
@@ -88,7 +89,10 @@ function resolveDbPath(): string {
 }
 
 async function clearAll(
-  db: ReturnType<typeof drizzle>,
+  db: Pick<
+    ReturnType<typeof drizzle>,
+    "delete"
+  >,
 ) {
   await db.delete(links);
   await db.delete(invitation);
@@ -97,6 +101,7 @@ async function clearAll(
   await db.delete(account);
   await db.delete(verification);
   await db.delete(rateLimit);
+  await db.delete(signInAttempt);
   await db.delete(organization);
   await db.delete(user);
 }
@@ -104,7 +109,7 @@ async function clearAll(
 async function main() {
   const force = process.argv.includes("--force");
   const dbPath = resolveDbPath();
-  const client = createClient({ url: `file:${dbPath}` });
+  const client = await createSqliteClient(`file:${dbPath}`);
   const db = drizzle(client);
 
   const [{ value: existingCount }] = await db
@@ -118,55 +123,14 @@ async function main() {
     return;
   }
 
-  if (existingCount > 0 && force) {
-    await clearAll(db);
-    console.log(`Cleared existing auth and link rows.`);
-  }
-
   const now = new Date();
   const orgIds: string[] = [];
-
-  for (const seedUser of SEED_USERS) {
-    const userId = nanoid();
-    const orgId = nanoid();
-    orgIds.push(orgId);
-    const passwordHash = await hashPassword(seedUser.password);
-
-    await db.insert(user).values({
-      id: userId,
-      name: seedUser.name,
-      email: seedUser.email,
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await db.insert(account).values({
-      id: nanoid(),
-      accountId: userId,
-      providerId: "credential",
-      userId,
-      password: passwordHash,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await db.insert(organization).values({
-      id: orgId,
-      name: seedUser.orgName,
-      slug: seedUser.orgSlug,
-      createdAt: now,
-      isPersonal: true,
-    });
-    await db.insert(member).values({
-      id: nanoid(),
-      organizationId: orgId,
-      userId,
-      role: "owner",
-      createdAt: now,
-    });
-  }
+  const passwordHashes = await Promise.all(
+    SEED_USERS.map((seedUser) => hashPassword(seedUser.password)),
+  );
 
   const linkNow = Date.now();
-  const rows = SEED_LINKS.map((item, index) => {
+  const preparedLinks = SEED_LINKS.map((item, index) => {
     const parsed = createLinkSchema.safeParse({
       url: item.url,
       slug: item.slug,
@@ -177,26 +141,87 @@ async function main() {
       );
     }
 
-    const organizationId = orgIds[item.owner];
-    if (!organizationId) {
-      throw new Error(`Missing org for seed owner index ${item.owner}`);
-    }
-
     const createdAt = new Date(linkNow - (SEED_LINKS.length - index) * 60_000);
     return {
       id: nanoid(),
       url: parsed.data.url,
       slug: parsed.data.slug ?? item.slug,
       clicks: item.clicks,
-      organizationId,
+      owner: item.owner,
       createdAt,
       updatedAt: createdAt,
     };
   });
 
-  await db.insert(links).values(rows);
+  await db.transaction(async (tx) => {
+    if (existingCount > 0 && force) {
+      await clearAll(tx);
+    }
+
+    for (let i = 0; i < SEED_USERS.length; i++) {
+      const seedUser = SEED_USERS[i]!;
+      const userId = nanoid();
+      const orgId = nanoid();
+      orgIds.push(orgId);
+      const passwordHash = passwordHashes[i]!;
+
+      await tx.insert(user).values({
+        id: userId,
+        name: seedUser.name,
+        email: seedUser.email,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await tx.insert(account).values({
+        id: nanoid(),
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await tx.insert(organization).values({
+        id: orgId,
+        name: seedUser.orgName,
+        slug: seedUser.orgSlug,
+        createdAt: now,
+        isPersonal: true,
+      });
+      await tx.insert(member).values({
+        id: nanoid(),
+        organizationId: orgId,
+        userId,
+        role: "owner",
+        createdAt: now,
+      });
+    }
+
+    await tx.insert(links).values(
+      preparedLinks.map((row) => {
+        const organizationId = orgIds[row.owner];
+        if (!organizationId) {
+          throw new Error(`Missing org for seed owner index ${row.owner}`);
+        }
+        return {
+          id: row.id,
+          url: row.url,
+          slug: row.slug,
+          clicks: row.clicks,
+          organizationId,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        };
+      }),
+    );
+  });
+
+  if (existingCount > 0 && force) {
+    console.log(`Cleared existing auth and link rows.`);
+  }
   console.log(
-    `Seeded ${SEED_USERS.length} users, ${orgIds.length} orgs, and ${rows.length} links into ${dbPath}`,
+    `Seeded ${SEED_USERS.length} users, ${orgIds.length} orgs, and ${preparedLinks.length} links into ${dbPath}`,
   );
   for (const seedUser of SEED_USERS) {
     console.log(`  ${seedUser.email} / ${seedUser.password}`);

@@ -310,7 +310,7 @@ describe("workspaces", () => {
     expect(after.some((row) => row.name === "Rollback Crew")).toBe(false);
   });
 
-  it("activates by user id when the session token is missing", async () => {
+  it("rejects activation when the session token is missing", async () => {
     requireSessionMock.mockResolvedValue({
       user: { id: userId, name: "Workspace User", email: "ws@example.com" },
       session: {
@@ -321,16 +321,87 @@ describe("workspaces", () => {
       },
     });
 
+    const before = await db
+      .select()
+      .from(schema.session)
+      .where(eq(schema.session.userId, userId));
+
     const result = await workspaces.switchWorkspace({
       organizationId: alphaTeamOrgId,
     });
-    expect(result.success).toBe(true);
+    expect(result).toEqual({
+      success: false,
+      error: "Session token is required",
+    });
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
+
+    const after = await db
+      .select()
+      .from(schema.session)
+      .where(eq(schema.session.userId, userId));
+    expect(after[0]?.activeOrganizationId).toBe(before[0]?.activeOrganizationId);
+  });
+
+  it("rejects activation when the session token is unknown", async () => {
+    requireSessionMock.mockResolvedValue({
+      user: { id: userId, name: "Workspace User", email: "ws@example.com" },
+      session: {
+        id: "sess-missing",
+        token: "token-does-not-exist",
+        userId,
+        activeOrganizationId: personalOrgId,
+      },
+    });
+
+    const result = await workspaces.switchWorkspace({
+      organizationId: alphaTeamOrgId,
+    });
+    expect(result).toEqual({
+      success: false,
+      error: "Session not found",
+    });
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("rethrows non-unique errors while creating a team", async () => {
+    const transactionSpy = vi
+      .spyOn(db, "transaction")
+      .mockRejectedValueOnce(new Error("disk I/O error"));
+
+    await expect(
+      workspaces.createTeam({ name: "Boom Crew" }),
+    ).rejects.toThrow("disk I/O error");
+    expect(setActiveOrganizationMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+
+    transactionSpy.mockRestore();
+  });
+
+  it("reverts the session active org when setActiveOrganization fails", async () => {
+    await db
+      .update(schema.session)
+      .set({ activeOrganizationId: personalOrgId })
+      .where(eq(schema.session.token, "token-ws"));
+    requireSessionMock.mockResolvedValue(sessionFor(personalOrgId));
+    setActiveOrganizationMock.mockRejectedValueOnce(
+      new Error("cookie refresh failed"),
+    );
+
+    const result = await workspaces.switchWorkspace({
+      organizationId: teamOrgId,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: "cookie refresh failed",
+    });
 
     const sessions = await db
       .select()
       .from(schema.session)
-      .where(eq(schema.session.userId, userId));
-    expect(sessions[0]?.activeOrganizationId).toBe(alphaTeamOrgId);
+      .where(eq(schema.session.token, "token-ws"));
+    expect(sessions[0]?.activeOrganizationId).toBe(personalOrgId);
   });
 
   it("switches to an organization the user belongs to", async () => {
