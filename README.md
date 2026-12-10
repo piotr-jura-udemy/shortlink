@@ -30,6 +30,10 @@ Open [http://localhost:3000](http://localhost:3000).
 
 When Cursor creates a git worktree, [`.cursor/worktrees.json`](.cursor/worktrees.json) runs [`.cursor/setup-worktree-unix.sh`](.cursor/setup-worktree-unix.sh): `npm ci`, a worktree-local SQLite file (`sqlite.worktree.db` via `.env.local`), auth env vars, migrations, and seed data. Playwright reuses the Chromium already installed for this user, and installs it only when that copy is missing. Each agent checkout stays isolated from the primary `sqlite.db`.
 
+### Cursor Cloud agents
+
+[`.cursor/environment.json`](.cursor/environment.json) runs [`.cursor/setup-cloud.sh`](.cursor/setup-cloud.sh) on each Build (`npm ci`, `.env.local`, migrate, seed, Playwright Chromium). On agent start, a shared terminal migrates/seeds again and starts `npm run dev` on port 3000 so you can forward that port into Cursor's browser.
+
 ## Scripts
 
 | Command | Description |
