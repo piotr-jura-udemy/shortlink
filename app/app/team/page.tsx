@@ -80,6 +80,7 @@ export default async function TeamPage() {
           <SignOutButton />
           {manage ? (
             <InviteMemberDialog
+              key={active.id}
               organizationId={active.id}
               callerRole={active.role}
             />
@@ -106,6 +107,7 @@ export default async function TeamPage() {
           </Link>
         </div>
         <TeamMembersTable
+          key={active.id}
           organizationId={active.id}
           members={members}
           callerRole={active.role}
@@ -119,6 +121,7 @@ export default async function TeamPage() {
             Pending invites
           </h2>
           <PendingInvitationsList
+            key={active.id}
             organizationId={active.id}
             invites={invites}
           />
