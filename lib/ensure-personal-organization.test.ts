@@ -141,4 +141,140 @@ describe("ensurePersonalOrganization concurrency", () => {
       .where(eq(member.userId, userId));
     expect(memberships).toHaveLength(2);
   });
+
+  it("returns the existing personal org without creating another", async () => {
+    const userId = nanoid();
+    const now = new Date();
+    await db.insert(user).values({
+      id: userId,
+      name: "Existing",
+      email: `existing-${userId}@example.com`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const first = await ensurePersonalOrganization({
+      id: userId,
+      name: "Existing",
+      email: `existing-${userId}@example.com`,
+    });
+    const second = await ensurePersonalOrganization({
+      id: userId,
+      name: "Existing",
+      email: `existing-${userId}@example.com`,
+    });
+    expect(second).toBe(first);
+
+    const memberships = await db
+      .select()
+      .from(member)
+      .where(eq(member.userId, userId));
+    expect(memberships).toHaveLength(1);
+  });
+
+  it("derives slug and display name from name, email local-part, or defaults", async () => {
+    const namedId = nanoid();
+    const emailId = nanoid();
+    const blankId = nanoid();
+    const emailLocal = `Cool.User.${Date.now().toString(36)}`;
+    const now = new Date();
+
+    await db.insert(user).values([
+      {
+        id: namedId,
+        name: "Ada Lovelace",
+        email: `ada-${namedId}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: emailId,
+        name: "",
+        email: `${emailLocal}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: blankId,
+        name: "   ",
+        email: `blank-local-${blankId}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const namedOrgId = await ensurePersonalOrganization({
+      id: namedId,
+      name: "Ada Lovelace",
+      email: `ada-${namedId}@example.com`,
+    });
+    const namedOrg = await db
+      .select()
+      .from(organization)
+      .where(eq(organization.id, namedOrgId));
+    expect(namedOrg[0]?.slug).toBe("ada-lovelace");
+    expect(namedOrg[0]?.name).toBe("Ada Lovelace's workspace");
+
+    const emailOrgId = await ensurePersonalOrganization({
+      id: emailId,
+      name: "",
+      email: `${emailLocal}@example.com`,
+    });
+    const emailOrg = await db
+      .select()
+      .from(organization)
+      .where(eq(organization.id, emailOrgId));
+    expect(emailOrg[0]?.slug).toBe(emailLocal.toLowerCase().replace(/\./g, "-"));
+    expect(emailOrg[0]?.name).toBe("Personal's workspace");
+
+    // Whitespace-only name + empty email local-part → default slug/name.
+    const blankOrgId = await ensurePersonalOrganization({
+      id: blankId,
+      name: "   ",
+      email: "@example.com",
+    });
+    const blankOrg = await db
+      .select()
+      .from(organization)
+      .where(eq(organization.id, blankOrgId));
+    expect(blankOrg[0]?.slug).toBe("org");
+    expect(blankOrg[0]?.name).toBe("Personal's workspace");
+  });
+
+  it("retries when the preferred personal slug is already taken", async () => {
+    const userId = nanoid();
+    const now = new Date();
+    await db.insert(user).values({
+      id: userId,
+      name: "Slug Collision",
+      email: `slug-${userId}@example.com`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(organization).values({
+      id: nanoid(),
+      name: "Taken",
+      slug: "slug-collision",
+      createdAt: now,
+      isPersonal: false,
+    });
+
+    const personalId = await ensurePersonalOrganization({
+      id: userId,
+      name: "Slug Collision",
+      email: `slug-${userId}@example.com`,
+    });
+    const personal = await db
+      .select()
+      .from(organization)
+      .where(eq(organization.id, personalId));
+    expect(personal[0]?.slug).toMatch(/^slug-collision-[a-z0-9_-]+$/i);
+    expect(personal[0]?.slug).not.toBe("slug-collision");
+    expect(personal[0]?.isPersonal).toBe(true);
+  });
 });

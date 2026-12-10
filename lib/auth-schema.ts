@@ -129,7 +129,7 @@ export const invitation = sqliteTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
-    role: text("role"),
+    role: text("role").notNull().default("member"),
     status: text("status").notNull().default("pending"),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -137,7 +137,20 @@ export const invitation = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
-  (table) => [index("invitation_organization_id_idx").on(table.organizationId)],
+  (table) => [
+    index("invitation_organization_id_idx").on(table.organizationId),
+    check(
+      "invitation_status_check",
+      sql`${table.status} IN ('pending', 'accepted', 'rejected', 'canceled')`,
+    ),
+    check(
+      "invitation_role_check",
+      sql`${table.role} IN ('owner', 'admin', 'member')`,
+    ),
+    uniqueIndex("invitation_organization_id_email_pending_unique")
+      .on(table.organizationId, table.email)
+      .where(sql`${table.status} = 'pending'`),
+  ],
 );
 
 export const rateLimit = sqliteTable("rateLimit", {

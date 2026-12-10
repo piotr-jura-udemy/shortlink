@@ -108,7 +108,7 @@ describe("drizzle upgrade from pre-auth DB", () => {
     const migrations = await client.execute(
       "SELECT COUNT(*) AS c FROM __drizzle_migrations",
     );
-    expect(Number(migrations.rows[0]?.c)).toBe(5);
+    expect(Number(migrations.rows[0]?.c)).toBe(6);
     client.close();
   });
 });

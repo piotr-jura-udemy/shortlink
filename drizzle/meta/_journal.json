@@ -36,6 +36,13 @@
       "when": 1796570951211,
       "tag": "0004_schema-concurrency-hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796919902877,
+      "tag": "0005_invitation-invite-hardening",
+      "breakpoints": true
     }
   ]
 }
