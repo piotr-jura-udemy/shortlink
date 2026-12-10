@@ -4,6 +4,8 @@ import { CreateLinkDialog } from "@/components/create-link-dialog";
 import { LinksDashboard } from "@/components/links-dashboard";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { getSession, restoreActiveOrganization } from "@/lib/session";
 import { listWorkspaces } from "@/lib/workspaces";
 
@@ -25,6 +27,11 @@ async function AppHeader() {
     restoreActiveOrganization(session),
     listWorkspaces(),
   ]);
+
+  const activeWorkspace = workspaces.find(
+    (workspace) => workspace.id === activeWorkspaceId,
+  );
+  const showTeamLink = Boolean(activeWorkspace && !activeWorkspace.isPersonal);
 
   return (
     <header className="mb-10 flex items-start justify-between gap-6">
@@ -50,6 +57,14 @@ async function AppHeader() {
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
           />
+        ) : null}
+        {showTeamLink ? (
+          <Link
+            href="/app/team"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            Team
+          </Link>
         ) : null}
         <SignOutButton />
         <CreateLinkDialog />
