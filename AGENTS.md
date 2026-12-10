@@ -1,3 +1,18 @@
+# Cursor worktrees
+
+Parallel agents use git worktrees. Setup is [`.cursor/worktrees.json`](.cursor/worktrees.json) → [`.cursor/setup-worktree-unix.sh`](.cursor/setup-worktree-unix.sh) (deps, worktree-local SQLite, auth env, migrate, seed, Playwright Chromium).
+
+Whenever you add or change anything that affects how a fresh checkout becomes usable — new required env vars, DB bootstrap steps, seeds, native/browser tooling, package scripts agents must run, or similar — update `.cursor/setup-worktree-unix.sh` **and** `.cursor/setup-cloud.sh` in the same change. Do not leave worktree or cloud setup stale.
+
+# Cursor Cloud specific instructions
+
+Cloud agents use [`.cursor/environment.json`](.cursor/environment.json):
+
+- **Build (`install`):** [`.cursor/setup-cloud.sh`](.cursor/setup-cloud.sh) runs `npm ci`, writes `.env.local` when missing, migrates SQLite, seeds demo users/links, and ensures Playwright Chromium.
+- **Agent start (`terminals`):** migrates + seeds again (idempotent), then `npm run dev` on port 3000 in a shared tmux terminal.
+- **Preview:** forward port 3000 (Agents Window → Forwarded Ports) and open it in Cursor's browser.
+- **Demo logins:** `alice@example.com` / `password123`, `bob@example.com` / `password123`.
+
 # Architecture Decision Records
 
 Before changing stack, auth, data storage, API style, or other cross-cutting architecture, read `docs/decisions/`.
@@ -160,3 +175,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
