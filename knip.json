@@ -1,7 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreFiles": [
-    "lib/utils.ts"
+    "lib/utils.ts",
+    "test/stubs/server-only.ts"
   ],
   "ignoreIssues": {
     "components/ui/**": ["exports", "types"]
