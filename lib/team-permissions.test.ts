@@ -1,11 +1,16 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  TEAM_ROLES,
   canAssignRole,
   canManageMembers,
   canMutateMember,
   isLastOwner,
   isTeamRole,
 } from "./team-permissions";
+
+const teamRoleArb = fc.constantFrom(...TEAM_ROLES);
+const anyRoleArb = fc.oneof(teamRoleArb, fc.string());
 
 describe("isTeamRole", () => {
   it("accepts owner, admin, and member", () => {
@@ -71,5 +76,65 @@ describe("isLastOwner", () => {
     expect(isLastOwner("owner", 0)).toBe(true);
     expect(isLastOwner("owner", 2)).toBe(false);
     expect(isLastOwner("admin", 1)).toBe(false);
+  });
+});
+
+describe("team permission properties", () => {
+  it("isTeamRole matches exactly the known role set", () => {
+    fc.assert(
+      fc.property(fc.string(), (role) => {
+        expect(isTeamRole(role)).toBe(
+          (TEAM_ROLES as readonly string[]).includes(role),
+        );
+      }),
+    );
+  });
+
+  it("only owners and admins may manage members", () => {
+    fc.assert(
+      fc.property(anyRoleArb, (role) => {
+        expect(canManageMembers(role)).toBe(
+          role === "owner" || role === "admin",
+        );
+      }),
+    );
+  });
+
+  it("members and unknown roles never mutate or assign", () => {
+    fc.assert(
+      fc.property(anyRoleArb, teamRoleArb, (actor, target) => {
+        fc.pre(actor !== "owner" && actor !== "admin");
+        expect(canMutateMember(actor, target)).toBe(false);
+        expect(canAssignRole(actor, target)).toBe(false);
+      }),
+    );
+  });
+
+  it("admins never mutate owners or assign owner", () => {
+    fc.assert(
+      fc.property(teamRoleArb, (target) => {
+        expect(canMutateMember("admin", target)).toBe(target !== "owner");
+        expect(canAssignRole("admin", target)).toBe(target !== "owner");
+      }),
+    );
+  });
+
+  it("owners may mutate anyone and assign any team role", () => {
+    fc.assert(
+      fc.property(anyRoleArb, teamRoleArb, (target, next) => {
+        expect(canMutateMember("owner", target)).toBe(true);
+        expect(canAssignRole("owner", next)).toBe(true);
+      }),
+    );
+  });
+
+  it("isLastOwner is only about depleting owners", () => {
+    fc.assert(
+      fc.property(anyRoleArb, fc.integer({ min: 0, max: 20 }), (role, count) => {
+        expect(isLastOwner(role, count)).toBe(
+          role === "owner" && count <= 1,
+        );
+      }),
+    );
   });
 });
