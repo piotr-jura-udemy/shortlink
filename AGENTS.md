@@ -41,6 +41,7 @@ Treat the request as too big if **any** of these apply:
 - Save each slice plan in that same directory as `NN-<short-name>.md` (for example `docs/roadmaps/auth-orgs-permissions/01-session-auth.md`).
 - `NN` is the slice number from the roadmap, zero-padded so files sort in order. Add a short kebab-case name when the slice has one.
 - Write `roadmap.md` and each slice plan as bullets, in the same shape as the instructions below.
+- Roadmaps and slice plans are **temporary**: every markdown file inside `docs/roadmaps/<feature-name>/` is deleted once the feature is complete.
 
 ## If the request is too big → roadmap only, then stop
 
@@ -62,8 +63,9 @@ Each slice in `roadmap.md` is a bullet and must include:
 - Each slice is **merged on its own** (own PR / own merge)
 - Each slice has **its own tests**
 - Order slices **riskiest first** (unknowns, data model, auth boundaries before polish UI)
-- Leave **Status** at `not done` until that slice’s pull request is merged
-- When that pull request is merged, set **Status** to `done` in `roadmap.md`
+- Leave **Status** at `not done` while only planning a slice
+- When implementing a slice, set its **Status** to `done` in `roadmap.md` as part of that slice’s pull request
+- When implementing the **final** remaining slice (all slices of the feature are now done), delete `docs/roadmaps/<feature-name>/` — `roadmap.md` and every slice plan markdown file inside it — as part of that pull request
 
 ### Example — too big → roadmap (then stop)
 
@@ -90,7 +92,6 @@ Do not plan slice 2 or 3 in the same chat. Do not write application code.
 
 - When `docs/roadmaps/<feature-name>/roadmap.md` exists, read it first.
 - Plan the next slice whose **Status** is `not done`, or the slice the user names.
-- If that slice’s pull request is already merged, set its **Status** to `done` and choose again from what is still `not done`.
 - Save the plan beside the roadmap as `docs/roadmaps/<feature-name>/NN-<short-name>.md`.
 - A one-slice request with no roadmap still gets that file under `docs/roadmaps/<feature-name>/`.
 - Write the plan as bullets:
@@ -101,6 +102,9 @@ Do not plan slice 2 or 3 in the same chat. Do not write application code.
   - **Depends on** — earlier slices, or — if none
 - Do **not** write code until explicitly asked to implement.
 - When asked to implement, build **this slice only**.
+- In that slice’s pull request:
+  - If other slices remain `not done`, mark this slice’s **Status** as `done` in `roadmap.md`.
+  - If this finishes the feature (all slices are done, including a standalone one-slice feature), delete `docs/roadmaps/<feature-name>/` and every markdown file inside it.
 - Do not expand into neighboring slices “while we’re here.”
 - The next slice chat starts again by reading `roadmap.md`. It plans, and builds only when asked, the next `not done` slice or the slice the user names.
 
@@ -116,7 +120,7 @@ Fits one slice → save `docs/roadmaps/click-count/01-redirect-click-count.md`:
 - **Tests:** redirect stores a click; a missing link does not
 - **Depends on:** —
 
-Stop after the plan unless asked to implement. On a larger roadmap, leave **Status** `not done` until that slice’s pull request is merged.
+Stop after the plan unless asked to implement. Leave **Status** `not done` while only planning; update `roadmap.md` to `done` (or remove `docs/roadmaps/<feature-name>/` once all slices are done) in the implementation pull request.
 
 ## Never
 
@@ -124,7 +128,8 @@ Stop after the plan unless asked to implement. On a larger roadmap, leave **Stat
 - Never continue to the **next slice** in the same chat
 - Never start a slice chat without reading `roadmap.md` when that file exists
 - Never build a slice other than the next `not done` one, unless the user names the slice
-- Never mark a slice `done` before its pull request is merged
+- Never mark a slice `done` while only planning (update `roadmap.md` in the implementation PR)
+- Never leave completed roadmap or slice-plan files behind after the final slice’s PR
 - Never start coding when the output should be a **roadmap** or a **single-slice plan**
 
 # Testing
