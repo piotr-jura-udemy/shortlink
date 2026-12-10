@@ -6,8 +6,14 @@ import { nanoid } from "nanoid";
 import { revalidatePath } from "next/cache";
 import { auth } from "./auth";
 import { db } from "./db";
-import { member, organization } from "./schema";
-import { AuthError, requireSession } from "./session";
+import { member, organization, session as sessionTable } from "./schema";
+import { AuthError, requireSession, type Session } from "./session";
+import { isSqliteUniqueConstraintError } from "./sqlite-errors";
+import {
+  slugifyTeam,
+  teamSlugCandidates,
+  zodErrorMessage,
+} from "./workspace-helpers";
 import {
   createTeamSchema,
   switchWorkspaceSchema,
@@ -25,20 +31,65 @@ export type WorkspaceActionResult =
   | { success: true; workspace: Workspace }
   | { success: false; error: string };
 
-function slugifyTeam(input: string): string {
-  const base = input
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return base.length > 0 ? base : "team";
-}
-
 function authFailure(error: unknown): WorkspaceActionResult {
   if (error instanceof AuthError) {
     return { success: false, error: error.message };
   }
   throw error;
+}
+
+/**
+ * Persist active workspace on the session row, then ask Better Auth to refresh
+ * the session cookie. Direct DB update is required because `setActiveOrganization`
+ * alone has been observed not to stick when invoked from Next.js Server Actions.
+ *
+ * Scoped strictly by session token — never by userId (which would mutate every device).
+ */
+async function activateWorkspace(session: Session, organizationId: string) {
+  const token = session.session.token;
+  if (!token) {
+    throw new Error("Session token is required");
+  }
+
+  const previousActiveOrganizationId =
+    session.session.activeOrganizationId ?? null;
+
+  const updated = await db
+    .update(sessionTable)
+    .set({ activeOrganizationId: organizationId })
+    .where(eq(sessionTable.token, token))
+    .returning({ id: sessionTable.id });
+
+  if (!updated[0]) {
+    throw new Error("Session not found");
+  }
+
+  try {
+    await auth.api.setActiveOrganization({
+      body: { organizationId },
+      headers: await headers(),
+    });
+  } catch (error) {
+    try {
+      await db
+        .update(sessionTable)
+        .set({ activeOrganizationId: previousActiveOrganizationId })
+        .where(
+          and(
+            eq(sessionTable.token, token),
+            eq(sessionTable.activeOrganizationId, organizationId),
+          ),
+        )
+        .returning({ id: sessionTable.id });
+    } catch (rollbackError) {
+      console.error("Failed to revert active organization after cookie refresh error", {
+        sessionId: session.session.id,
+        organizationId,
+        rollbackError,
+      });
+    }
+    throw error;
+  }
 }
 
 export async function listWorkspaces(): Promise<Workspace[]> {
@@ -72,47 +123,72 @@ export async function createTeam(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid team name",
+      error: zodErrorMessage(parsed.error),
     };
   }
 
   const baseSlug = slugifyTeam(parsed.data.name);
   const now = new Date();
 
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (const slug of teamSlugCandidates(baseSlug)) {
     const orgId = nanoid();
-    const slug = attempt === 0 ? baseSlug : `${baseSlug}-${nanoid(6)}`;
 
     try {
-      await db.insert(organization).values({
-        id: orgId,
-        name: parsed.data.name,
-        slug,
-        createdAt: now,
-        isPersonal: false,
-      });
-      await db.insert(member).values({
-        id: nanoid(),
-        organizationId: orgId,
-        userId: session.user.id,
-        role: "owner",
-        createdAt: now,
-      });
-
-      revalidatePath("/app");
-      return {
-        success: true,
-        workspace: {
+      await db.transaction(async (tx) => {
+        await tx.insert(organization).values({
           id: orgId,
           name: parsed.data.name,
           slug,
+          createdAt: now,
           isPersonal: false,
+        });
+        await tx.insert(member).values({
+          id: nanoid(),
+          organizationId: orgId,
+          userId: session.user.id,
           role: "owner",
-        },
-      };
-    } catch {
-      // Slug collision — retry with a new slug.
+          createdAt: now,
+        });
+      });
+    } catch (error) {
+      if (isSqliteUniqueConstraintError(error)) {
+        continue;
+      }
+      throw error;
     }
+
+    try {
+      await activateWorkspace(session, orgId);
+    } catch (error) {
+      // Cascade deletes members; one statement so a crash cannot orphan the org.
+      try {
+        await db.delete(organization).where(eq(organization.id, orgId));
+      } catch (rollbackError) {
+        console.error("Failed to roll back team after activate error", {
+          orgId,
+          rollbackError,
+        });
+      }
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not activate team",
+      };
+    }
+
+    revalidatePath("/app");
+    return {
+      success: true,
+      workspace: {
+        id: orgId,
+        name: parsed.data.name,
+        slug,
+        isPersonal: false,
+        role: "owner",
+      },
+    };
   }
 
   return { success: false, error: "Could not create team" };
@@ -132,7 +208,7 @@ export async function switchWorkspace(
   if (!parsed.success) {
     return {
       success: false,
-      error: parsed.error.issues[0]?.message ?? "Invalid organization",
+      error: zodErrorMessage(parsed.error),
     };
   }
 
@@ -159,10 +235,17 @@ export async function switchWorkspace(
     return { success: false, error: "Organization not found" };
   }
 
-  await auth.api.setActiveOrganization({
-    body: { organizationId: workspace.id },
-    headers: await headers(),
-  });
+  try {
+    await activateWorkspace(session, workspace.id);
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not switch workspace",
+    };
+  }
 
   revalidatePath("/app");
   return { success: true, workspace };

@@ -1,0 +1,26 @@
+# Slice 4 — Workspace switcher & create-team UI
+
+- **Goal:** Add a workspace switcher in `/app` showing the active personal workspace or team, letting users switch workspaces (scoping `/app` links immediately) and create a new named team from a dialog.
+- **Files:**
+  - `app/app/page.tsx` — load workspaces + active id; render switcher in the header
+  - `components/workspaces/workspace-switcher.tsx` (add) — dropdown of memberships; switch via `switchWorkspace`
+  - `components/workspaces/create-team-dialog.tsx` (add) — named team form via `createTeam`
+  - `lib/workspaces.ts` — `createTeam` / `switchWorkspace` persist active org on the session row (then Better Auth cookie sync)
+  - `lib/workspaces.test.ts` — assert create/switch update `session.activeOrganizationId`
+  - `lib/session.ts` — re-export `Session` for workspace helpers
+  - `components/workspaces/workspace-switcher.test.tsx` (add)
+  - `e2e/workspaces.spec.ts` (add) — create team, switch, link scoping across workspaces
+  - `docs/roadmaps/teams/roadmap.md` — mark slice 1 `done` (PR already merged)
+- **Behavior:**
+  - Header shows the active workspace name (personal or team)
+  - Opening the switcher lists personal first, then teams; selecting another membership calls `switchWorkspace` and refreshes `/app` so the links list is scoped to that org
+  - Selecting the already-active workspace is a no-op (no redundant switch)
+  - “Create team” opens a dialog; valid name calls `createTeam` (which activates the new team), then closes and refreshes
+  - Invalid/empty name or action errors surface in the dialog; personal workspace stays non-invitable (no invite UI in this slice)
+- **Tests:**
+  - Switcher shows the active name; choosing another workspace calls `switchWorkspace` with that id and refreshes
+  - Choosing the active workspace does not call `switchWorkspace`
+  - Create-team success calls `createTeam` with the typed name and refreshes; failure shows the error and does not refresh
+  - `createTeam` sets the new team as the active organization
+  - E2E: sign up → create team → create link on team → switch to personal (link hidden) → switch back to team (link visible)
+- **Depends on:** 1
