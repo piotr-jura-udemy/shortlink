@@ -113,13 +113,20 @@ describe("TeamMembersTable", () => {
         memberId: member.id,
         role: "admin",
       });
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Actions for Casey Member",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
     });
-    expect(refreshMock).toHaveBeenCalledTimes(1);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Actions for Casey Member" }),
     );
-    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(screen.getByRole("heading", { name: "Remove member?" })).toBeTruthy();
     expect(
       screen.getByText(
@@ -514,11 +521,14 @@ describe("TeamMembersTable", () => {
       expect(screen.getByRole("alert").textContent).toBe(
         "Cannot demote the last owner",
       );
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Actions for Casey Member",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
     });
-
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Cannot demote the last owner",
-    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Actions for Casey Member" }),
