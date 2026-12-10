@@ -13,6 +13,11 @@ Cloud agents use [`.cursor/environment.json`](.cursor/environment.json):
 - **Preview:** forward port 3000 (Agents Window → Forwarded Ports) and open it in Cursor's browser.
 - **Demo logins:** `alice@example.com` / `password123`, `bob@example.com` / `password123`.
 
+# Starting new work
+
+- Start every new piece of work in a **new agent** (new chat, worktree, or cloud session). Do not continue unrelated work in an existing agent.
+- Before branching or coding—locally, in a worktree, or in the cloud—sync local `main` with `origin/main` (`git fetch origin` and fast-forward local `main`) so the branch is cut from the latest main. Posted PRs must not need an immediate update just to catch up with main.
+
 # Architecture Decision Records
 
 Before changing stack, auth, data storage, API style, or other cross-cutting architecture, read `docs/decisions/`.
@@ -149,6 +154,7 @@ Stack and layering follow ADR 0002 (`docs/decisions/0002-vitest-playwright-testi
 - **Features:** Cover the required behavior and meaningful edge or error cases.
 - **Refactors:** Preserve existing behavioral expectations; do not change tests to match unintended new behavior.
 - **Integrity:** Never bypass git hooks, and never delete, skip, or weaken tests just to make the suite pass.
+- **Property tests (fast-check):** Use Vitest + `fast-check` for pure helpers, validators/schemas, sanitizers, and permission rules—invariants over generated inputs, not one-off examples. Prefer example tests for UI, DB, and wired integration paths.
 
 ### Tests have to fail when the behavior changes
 

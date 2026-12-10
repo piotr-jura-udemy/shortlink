@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { decideLoginGate, type LoginGateDecision } from "./auth-gate";
 import { safeNextPath } from "./safe-next";
@@ -101,5 +102,45 @@ describe("open redirect on next param", () => {
     for (const payload of bypasses) {
       expect(safeNextPath(payload), payload).toBe("/app");
     }
+  });
+});
+
+describe("decideLoginGate properties", () => {
+  const sessionArb = fc.oneof(
+    fc.constant(null),
+    fc.record({
+      email: fc.emailAddress(),
+      activeOrganizationId: fc.option(fc.string({ minLength: 1 }), {
+        nil: null,
+      }),
+    }),
+  );
+
+  it("always sanitizes next with safeNextPath", () => {
+    fc.assert(
+      fc.property(
+        sessionArb,
+        fc.anything(),
+        fc.option(fc.string({ minLength: 1 }), { nil: null }),
+        (session, nextParam, restoredOrganizationId) => {
+          const decision = decideLoginGate({
+            session,
+            nextParam,
+            restoredOrganizationId,
+          });
+          expect(decision.next).toBe(safeNextPath(nextParam));
+        },
+      ),
+    );
+  });
+
+  it("shows sign-in whenever there is no session", () => {
+    fc.assert(
+      fc.property(fc.anything(), (nextParam) => {
+        expect(
+          decideLoginGate({ session: null, nextParam }).action,
+        ).toBe("show-sign-in");
+      }),
+    );
   });
 });
