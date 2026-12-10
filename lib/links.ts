@@ -5,9 +5,9 @@ import { nanoid } from "nanoid";
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { createLinkSchema, updateLinkSchema } from "./link-schemas";
-import { slugIsTaken } from "./public-links";
 import { links, type Link } from "./schema";
 import { AuthError, requireActiveOrganization } from "./session";
+import { isSqliteUniqueConstraintError } from "./sqlite-errors";
 
 export type ActionResult =
   | { success: true; link: Link }
@@ -16,6 +16,8 @@ export type ActionResult =
 export type GetLinksOptions = {
   query?: string;
 };
+
+const AUTO_SLUG_ATTEMPTS = 5;
 
 function generateSlug(): string {
   return nanoid(7);
@@ -78,40 +80,50 @@ export async function createLink(input: unknown): Promise<ActionResult> {
   }
 
   const { url } = parsed.data;
-  let slug = parsed.data.slug ?? generateSlug();
+  const customSlug = parsed.data.slug;
+  const maxAttempts = customSlug ? 1 : AUTO_SLUG_ATTEMPTS;
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (!(await slugIsTaken(slug))) break;
-    if (parsed.data.slug) {
-      return { success: false, error: "This slug is already taken" };
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const slug = customSlug ?? generateSlug();
+    const id = nanoid();
+    const now = new Date();
+
+    try {
+      const created = await db
+        .insert(links)
+        .values({
+          id,
+          url,
+          slug,
+          clicks: 0,
+          organizationId,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+
+      const link = created[0];
+      if (!link) {
+        return { success: false, error: "Could not create link" };
+      }
+
+      revalidatePath("/");
+      revalidatePath("/app");
+      return { success: true, link };
+    } catch (error) {
+      if (!isSqliteUniqueConstraintError(error)) {
+        throw error;
+      }
+      if (customSlug) {
+        return { success: false, error: "This slug is already taken" };
+      }
     }
-    slug = generateSlug();
   }
 
-  if (await slugIsTaken(slug)) {
-    return {
-      success: false,
-      error: "Could not generate a unique slug. Try again.",
-    };
-  }
-
-  const id = nanoid();
-  const now = new Date();
-
-  await db.insert(links).values({
-    id,
-    url,
-    slug,
-    clicks: 0,
-    organizationId,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  const created = await db.select().from(links).where(eq(links.id, id)).limit(1);
-  revalidatePath("/");
-  revalidatePath("/app");
-  return { success: true, link: created[0]! };
+  return {
+    success: false,
+    error: "Could not generate a unique slug. Try again.",
+  };
 }
 
 export async function updateLink(input: unknown): Promise<ActionResult> {
@@ -132,31 +144,27 @@ export async function updateLink(input: unknown): Promise<ActionResult> {
 
   const { id, url, slug } = parsed.data;
 
-  const existingRows = await db
-    .select()
-    .from(links)
-    .where(and(eq(links.id, id), eq(links.organizationId, organizationId)))
-    .limit(1);
-  const existing = existingRows[0];
-  if (!existing) {
-    return { success: false, error: "Link not found" };
-  }
+  try {
+    const updated = await db
+      .update(links)
+      .set({ url, slug, updatedAt: new Date() })
+      .where(and(eq(links.id, id), eq(links.organizationId, organizationId)))
+      .returning();
 
-  if (slug !== existing.slug) {
-    if (await slugIsTaken(slug)) {
+    const link = updated[0];
+    if (!link) {
+      return { success: false, error: "Link not found" };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/app");
+    return { success: true, link };
+  } catch (error) {
+    if (isSqliteUniqueConstraintError(error)) {
       return { success: false, error: "This slug is already taken" };
     }
+    throw error;
   }
-
-  await db
-    .update(links)
-    .set({ url, slug, updatedAt: new Date() })
-    .where(and(eq(links.id, id), eq(links.organizationId, organizationId)));
-
-  const updated = await db.select().from(links).where(eq(links.id, id)).limit(1);
-  revalidatePath("/");
-  revalidatePath("/app");
-  return { success: true, link: updated[0]! };
 }
 
 export async function deleteLink(
@@ -176,18 +184,15 @@ export async function deleteLink(
     return { success: false, error: "Missing link id" };
   }
 
-  const existingRows = await db
-    .select({ id: links.id })
-    .from(links)
+  const deleted = await db
+    .delete(links)
     .where(and(eq(links.id, id), eq(links.organizationId, organizationId)))
-    .limit(1);
-  if (!existingRows[0]) {
+    .returning({ id: links.id });
+
+  if (!deleted[0]) {
     return { success: false, error: "Link not found" };
   }
 
-  await db
-    .delete(links)
-    .where(and(eq(links.id, id), eq(links.organizationId, organizationId)));
   revalidatePath("/");
   revalidatePath("/app");
   return { success: true };

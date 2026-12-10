@@ -7,6 +7,9 @@ const SIGN_IN_THROTTLE = {
   max: 10,
 } as const;
 
+/** Roughly 1% of calls prune expired rows so cleanup stays off the hot path. */
+const CLEANUP_PROBABILITY = 0.01;
+
 /**
  * Record a sign-in attempt for `email` and report whether it is allowed.
  *
@@ -34,7 +37,9 @@ export async function consumeSignInAttempt(
     })
     .returning({ count: signInAttempt.count });
 
-  await db.delete(signInAttempt).where(lt(signInAttempt.windowStart, cutoff));
+  if (Math.random() < CLEANUP_PROBABILITY) {
+    await db.delete(signInAttempt).where(lt(signInAttempt.windowStart, cutoff));
+  }
 
   return (rows[0]?.count ?? 1) <= SIGN_IN_THROTTLE.max;
 }
