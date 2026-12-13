@@ -89,6 +89,39 @@ function toMeta(row: {
   };
 }
 
+export type GetApiTokenMetaResult =
+  | { success: true; meta: WorkspaceApiTokenMeta | null }
+  | { success: false; error: string };
+
+/**
+ * Return token status for a workspace. Any member may read; outsiders get
+ * "Organization not found". Never returns plaintext.
+ */
+export async function getWorkspaceApiTokenMeta(input: {
+  userId: string;
+  organizationId: string;
+}): Promise<GetApiTokenMetaResult> {
+  const { userId, organizationId } = input;
+  const role = await loadCallerRole(db, userId, organizationId);
+  if (!role) {
+    return { success: false, error: "Organization not found" };
+  }
+
+  const [row] = await db
+    .select({
+      organizationId: workspaceApiToken.organizationId,
+      tokenPrefix: workspaceApiToken.tokenPrefix,
+      createdBy: workspaceApiToken.createdBy,
+      createdAt: workspaceApiToken.createdAt,
+      lastUsedAt: workspaceApiToken.lastUsedAt,
+    })
+    .from(workspaceApiToken)
+    .where(eq(workspaceApiToken.organizationId, organizationId))
+    .limit(1);
+
+  return { success: true, meta: row ? toMeta(row) : null };
+}
+
 /**
  * Create the workspace's API token. Fails if one already exists — use
  * {@link regenerateWorkspaceApiToken} to rotate.

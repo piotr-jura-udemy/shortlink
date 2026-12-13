@@ -16,11 +16,11 @@ Context:
   - **Rough file list:** `docs/decisions/0005-mcp-server-workspace-api-tokens.md`, `lib/schema.ts`, `drizzle/00NN_*.sql`, `drizzle/meta/*`, `lib/api-tokens.ts`, `lib/api-tokens.test.ts` (incl. fast-check for token format/hash invariants), `scripts/seed.ts` (cleanup if needed)
   - **Depends on:** —
   - **Status:** `done`
-- **2. Token management UI** — `not done`
+- **2. Token management UI** — `done`
   - **Goal:** Workspace settings section showing token status (none, or active with prefix, created and last-used dates); Generate, Regenerate (confirm), and Revoke (confirm) actions; plaintext shown once with a copy button. Owners/admins see actions, members see status only; Server Actions re-check the role. Follow `DESIGN.md`.
   - **Rough file list:** `app/app/team/page.tsx` (or a workspace settings page), `components/api-token/*`, `lib/api-token-actions.ts`, component tests, Playwright journey in `e2e/`
   - **Depends on:** 1
-  - **Status:** `not done`
+  - **Status:** `done`
 - **3. Org-scoped link DAL** — `done`
   - **Goal:** List/get/create/update/delete link functions that take an explicit `organizationId`; existing session-based exports become thin wrappers so dashboard behavior is unchanged. Refactor only: existing tests preserved, new tests cover explicit-org functions including cross-workspace isolation.
   - **Rough file list:** `lib/links.ts`, `lib/links.test.ts`, `lib/links-org.ts` (if split out)
