@@ -14,6 +14,8 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
+// Session cookie gate for the human dashboard only. Bearer MCP at `/api/mcp`
+// (and Better Auth at `/api/auth/*`) must stay outside this matcher.
 export const config = {
   matcher: ["/app", "/app/:path*"],
 };

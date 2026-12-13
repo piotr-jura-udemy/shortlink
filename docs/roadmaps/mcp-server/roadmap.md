@@ -26,11 +26,11 @@ Context:
   - **Rough file list:** `lib/links.ts`, `lib/links.test.ts`, `lib/links-org.ts` (if split out)
   - **Depends on:** —
   - **Status:** `done`
-- **4. MCP endpoint, bearer auth & read-only link tools** — `not done`
+- **4. MCP endpoint, bearer auth & read-only link tools** — `done`
   - **Goal:** `app/api/mcp/route.ts` using the SDK's stateless Streamable HTTP transport. Resolve `Authorization: Bearer` to a workspace via `verify` and update `last_used_at`; return 401 with `WWW-Authenticate` for missing, invalid, or revoked tokens. Ensure the `proxy.ts` session gate does not block the route. Tools: `list_links` (search, limit) and `get_link`, scoped to the token's workspace. Add `@modelcontextprotocol/sdk` as a direct dependency; check route APIs against `node_modules/next/dist/docs/`.
   - **Rough file list:** `package.json`, `app/api/mcp/route.ts`, `lib/mcp/server.ts`, `lib/mcp/auth.ts`, `lib/mcp/*.test.ts`, `proxy.ts`, `.cursor/setup-worktree-unix.sh` and `.cursor/setup-cloud.sh` (if setup changes)
   - **Depends on:** 1, 3
-  - **Status:** `not done`
+  - **Status:** `done`
 - **5. MCP link management tools** — `not done`
   - **Goal:** `create_link`, `update_link`, `delete_link` validated with existing Zod schemas in `lib/link-schemas.ts`; always scoped to the token's workspace (another workspace's link ID → not found); slug conflicts map to tool errors.
   - **Rough file list:** `lib/mcp/link-tools.ts`, `lib/mcp/link-tools.test.ts`, `lib/mcp/server.ts`
