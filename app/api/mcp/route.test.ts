@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const handleMcpHttpRequest = vi.fn(async () => new Response("ok", { status: 200 }));
+const { handleMcpHttpRequest } = vi.hoisted(() => ({
+  handleMcpHttpRequest: vi.fn(async (_request: Request) =>
+    new Response("ok", { status: 200 }),
+  ),
+}));
 
 vi.mock("@/lib/mcp/server", () => ({
-  handleMcpHttpRequest: (...args: unknown[]) => handleMcpHttpRequest(...args),
+  handleMcpHttpRequest,
 }));
 
 describe("app/api/mcp/route", () => {
