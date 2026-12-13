@@ -5,8 +5,9 @@ import {
   integer,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { organization } from "./auth-schema";
+import { organization, user } from "./auth-schema";
 
 export * from "./auth-schema";
 
@@ -37,6 +38,33 @@ export const links = sqliteTable(
   ],
 );
 
+/**
+ * At most one MCP/API bearer token per workspace. Plaintext is never stored;
+ * only the SHA-256 hash and a short display prefix are persisted.
+ */
+export const workspaceApiToken = sqliteTable(
+  "workspace_api_token",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenPrefix: text("token_prefix").notNull(),
+    /** Null if the creating user was later deleted; token remains valid. */
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    uniqueIndex("workspace_api_token_organization_id_unique").on(
+      table.organizationId,
+    ),
+  ],
+);
+
 /** Per-account sign-in attempt counter (keyed by normalized email, not IP). */
 export const signInAttempt = sqliteTable(
   "sign_in_attempt",
@@ -50,3 +78,5 @@ export const signInAttempt = sqliteTable(
 
 export type Link = typeof links.$inferSelect;
 export type NewLink = typeof links.$inferInsert;
+export type WorkspaceApiToken = typeof workspaceApiToken.$inferSelect;
+export type NewWorkspaceApiToken = typeof workspaceApiToken.$inferInsert;

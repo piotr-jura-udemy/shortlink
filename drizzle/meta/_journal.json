@@ -43,6 +43,13 @@
       "when": 1796919902877,
       "tag": "0005_invitation-invite-hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797178730175,
+      "tag": "0006_workspace-api-tokens",
+      "breakpoints": true
     }
   ]
 }

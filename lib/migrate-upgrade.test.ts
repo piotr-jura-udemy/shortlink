@@ -62,6 +62,7 @@ describe("drizzle upgrade from pre-auth DB", () => {
     expect(names).toContain("user");
     expect(names).toContain("organization");
     expect(names).toContain("sign_in_attempt");
+    expect(names).toContain("workspace_api_token");
 
     const cols = await client.execute("PRAGMA table_info(links)");
     const colNames = cols.rows.map((r) => String(r.name));
@@ -101,6 +102,8 @@ describe("drizzle upgrade from pre-auth DB", () => {
     expect(indexNames).toContain("account_provider_id_account_id_unique");
     expect(indexNames).toContain("links_organization_id_created_at_idx");
     expect(indexNames).toContain("session_user_id_idx");
+    expect(indexNames).toContain("workspace_api_token_organization_id_unique");
+    expect(indexNames).toContain("workspace_api_token_token_hash_unique");
 
     const links = await client.execute("SELECT COUNT(*) AS c FROM links");
     expect(Number(links.rows[0]?.c)).toBe(0);
@@ -108,7 +111,7 @@ describe("drizzle upgrade from pre-auth DB", () => {
     const migrations = await client.execute(
       "SELECT COUNT(*) AS c FROM __drizzle_migrations",
     );
-    expect(Number(migrations.rows[0]?.c)).toBe(6);
+    expect(Number(migrations.rows[0]?.c)).toBe(7);
     client.close();
   });
 });
