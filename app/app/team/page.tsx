@@ -77,6 +77,12 @@ export default async function TeamPage() {
             workspaces={workspaces}
             activeWorkspaceId={active.id}
           />
+          <Link
+            href="/app/settings"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            Settings
+          </Link>
           <SignOutButton />
           {manage ? (
             <InviteMemberDialog

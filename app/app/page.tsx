@@ -66,6 +66,12 @@ async function AppHeader() {
             Team
           </Link>
         ) : null}
+        <Link
+          href="/app/settings"
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          Settings
+        </Link>
         <SignOutButton />
         <CreateLinkDialog />
       </div>

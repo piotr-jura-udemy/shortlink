@@ -1,0 +1,275 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckIcon, CopyIcon } from "lucide-react";
+import {
+  generateApiToken,
+  regenerateApiToken,
+  revokeApiToken,
+  type SerializedApiTokenMeta,
+} from "@/lib/api-token-actions";
+import { canManageMembers } from "@/lib/team-permissions";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+function formatDate(iso: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(iso));
+}
+
+type ConfirmKind = "regenerate" | "revoke" | null;
+
+export function ApiTokenSection({
+  organizationId,
+  callerRole,
+  initialMeta,
+}: {
+  organizationId: string;
+  callerRole: string;
+  initialMeta: SerializedApiTokenMeta | null;
+}) {
+  const router = useRouter();
+  const manage = canManageMembers(callerRole);
+  const [meta, setMeta] = useState(initialMeta);
+  const [plaintext, setPlaintext] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmKind>(null);
+
+  async function handleGenerate() {
+    if (isPending) return;
+    setError(null);
+    setIsPending(true);
+    try {
+      const result = await generateApiToken({ organizationId });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMeta(result.meta);
+      setPlaintext(result.token);
+      router.refresh();
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  async function handleRegenerate() {
+    if (isPending) return;
+    setError(null);
+    setIsPending(true);
+    try {
+      const result = await regenerateApiToken({ organizationId });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMeta(result.meta);
+      setPlaintext(result.token);
+      setCopied(false);
+      setConfirm(null);
+      router.refresh();
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  async function handleRevoke() {
+    if (isPending) return;
+    setError(null);
+    setIsPending(true);
+    try {
+      const result = await revokeApiToken({ organizationId });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMeta(null);
+      setPlaintext(null);
+      setCopied(false);
+      setConfirm(null);
+      router.refresh();
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(plaintext!);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError("Could not copy the API token");
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {meta ? (
+        <dl className="grid gap-2 text-sm">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <dt className="text-muted-foreground">Status</dt>
+            <dd className="font-medium text-foreground">Active</dd>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <dt className="text-muted-foreground">Prefix</dt>
+            <dd className="font-mono text-foreground">
+              {meta.tokenPrefix}
+              <span aria-hidden>…</span>
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <dt className="text-muted-foreground">Created</dt>
+            <dd className="text-foreground">{formatDate(meta.createdAt)}</dd>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <dt className="text-muted-foreground">Last used</dt>
+            <dd className="text-foreground">
+              {meta.lastUsedAt ? formatDate(meta.lastUsedAt) : "Never"}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No API token for this workspace.
+        </p>
+      )}
+
+      {plaintext ? (
+        <div className="rounded-lg border border-border bg-muted/40 p-3">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Copy now — shown once
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              id="api-token-plaintext"
+              type="text"
+              readOnly
+              value={plaintext}
+              className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm text-foreground"
+              aria-label="API token"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopy}
+              aria-label={copied ? "Copied" : "Copy API token"}
+            >
+              {copied ? (
+                <>
+                  <CheckIcon data-icon="inline-start" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <CopyIcon data-icon="inline-start" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {manage ? (
+        <div className="flex flex-wrap gap-2">
+          {!meta ? (
+            <Button type="button" size="sm" onClick={handleGenerate}>
+              {isPending ? "Generating…" : "Generate token"}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => setConfirm("regenerate")}
+              >
+                Regenerate
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => setConfirm("revoke")}
+              >
+                Revoke
+              </Button>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      <AlertDialog
+        open={confirm === "regenerate"}
+        onOpenChange={(open) => {
+          if (!open) setConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Regenerate API token?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The current token stops working immediately. Agents using it will
+              need the new secret.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRegenerate}>
+              {isPending ? "Regenerating…" : "Regenerate"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirm === "revoke"}
+        onOpenChange={(open) => {
+          if (!open) setConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke API token?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the workspace token. Agents will lose access until
+              you generate a new one.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleRevoke}>
+              {isPending ? "Revoking…" : "Revoke"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

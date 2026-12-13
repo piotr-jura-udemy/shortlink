@@ -219,6 +219,82 @@ describe("api tokens", () => {
     });
   });
 
+  describe("getWorkspaceApiTokenMeta", () => {
+    it("returns null when no token exists for a member", async () => {
+      const result = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: memberId,
+        organizationId: teamOrgId,
+      });
+      expect(result).toEqual({ success: true, meta: null });
+    });
+
+    it("returns status (never plaintext) for any member role", async () => {
+      const created = await apiTokens.generateWorkspaceApiToken({
+        userId: ownerId,
+        organizationId: teamOrgId,
+      });
+      expect(created.success).toBe(true);
+      if (!created.success) return;
+
+      const asMember = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: memberId,
+        organizationId: teamOrgId,
+      });
+      expect(asMember.success).toBe(true);
+      if (!asMember.success) return;
+      expect(asMember.meta).toEqual({
+        organizationId: teamOrgId,
+        tokenPrefix: created.meta.tokenPrefix,
+        createdBy: ownerId,
+        createdAt: created.meta.createdAt,
+        lastUsedAt: null,
+      });
+      expect(JSON.stringify(asMember)).not.toContain(created.token);
+
+      const asAdmin = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: adminId,
+        organizationId: teamOrgId,
+      });
+      expect(asAdmin.success).toBe(true);
+      if (!asAdmin.success) return;
+      expect(asAdmin.meta?.tokenPrefix).toBe(created.meta.tokenPrefix);
+    });
+
+    it("rejects a non-member", async () => {
+      const result = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: outsiderId,
+        organizationId: teamOrgId,
+      });
+      expect(result).toEqual({
+        success: false,
+        error: "Organization not found",
+      });
+    });
+
+    it("isolates status to the caller's workspace", async () => {
+      const team = await apiTokens.generateWorkspaceApiToken({
+        userId: ownerId,
+        organizationId: teamOrgId,
+      });
+      expect(team.success).toBe(true);
+
+      const personal = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: personalOwnerId,
+        organizationId: personalOrgId,
+      });
+      expect(personal).toEqual({ success: true, meta: null });
+
+      const foreign = await apiTokens.getWorkspaceApiTokenMeta({
+        userId: personalOwnerId,
+        organizationId: teamOrgId,
+      });
+      expect(foreign).toEqual({
+        success: false,
+        error: "Organization not found",
+      });
+    });
+  });
+
   describe("generateWorkspaceApiToken", () => {
     it("returns plaintext once and stores only the hash for an owner", async () => {
       const result = await apiTokens.generateWorkspaceApiToken({
