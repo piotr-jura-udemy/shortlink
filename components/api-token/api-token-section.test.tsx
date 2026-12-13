@@ -15,7 +15,10 @@ import {
   regenerateApiToken,
   revokeApiToken,
 } from "@/lib/api-token-actions";
-import { ApiTokenSection } from "./api-token-section";
+import {
+  ApiTokenSection,
+  resetRevealedAfterCopyFlash,
+} from "./api-token-section";
 
 const refreshMock = vi.fn();
 
@@ -126,13 +129,166 @@ describe("ApiTokenSection", () => {
     expectEnabled("Regenerate");
     expect(refreshMock).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy API token" }));
+    const copyButton = screen.getByRole("button", {
+      name: "Copy API token",
+    }) as HTMLButtonElement;
+    expect(copyButton.getAttribute("aria-label")).toBe("Copy API token");
+    fireEvent.click(copyButton);
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
         "slk_plaintext-secret-value",
       );
     });
-    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    const copiedButton = screen.getByRole("button", {
+      name: "Copied",
+    }) as HTMLButtonElement;
+    expect(copiedButton.getAttribute("aria-label")).toBe("Copied");
+  });
+
+  it("does not show confirm dialogs until an action is chosen", () => {
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={activeMeta}
+      />,
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Regenerate API token?" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Revoke API token?" }),
+    ).toBeNull();
+  });
+
+  it("clears a prior error when opening the regenerate confirm", async () => {
+    generateMock.mockResolvedValue({
+      success: false,
+      error: "disk full",
+    });
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("disk full");
+    });
+
+    generateMock.mockResolvedValue({
+      success: true,
+      token: "slk_after-meta",
+      meta: activeMeta,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
+    await waitFor(() => {
+      expect(screen.getByText("Active")).toBeTruthy();
+    });
+
+    regenerateMock.mockResolvedValue({
+      success: false,
+      error: "No API token exists; generate one first",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Regenerate",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+        "No API token exists; generate one first",
+      );
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+      "No API token exists; generate one first",
+    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+  });
+
+  it("keeps the regenerate dialog open after choosing Regenerate", () => {
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={activeMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "Regenerate API token?" }),
+    ).toBeTruthy();
+  });
+
+  it("clears a stale error after a successful regenerate retry", async () => {
+    regenerateMock
+      .mockResolvedValueOnce({
+        success: false,
+        error: "temporary failure",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        token: "slk_recovered",
+        meta: activeMeta,
+      });
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={activeMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Regenerate",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert", { hidden: true }).textContent).toContain(
+        "temporary failure",
+      );
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Regenerate",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("textbox", { name: "API token" }) as HTMLInputElement)
+          .value,
+      ).toBe("slk_recovered");
+    });
+    expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+  });
+
+  it("resetRevealedAfterCopyFlash keeps the token and clears copied", () => {
+    expect(
+      resetRevealedAfterCopyFlash({ token: "slk_x", copied: true }),
+    ).toEqual({ token: "slk_x", copied: false });
   });
 
   it("resets the Copied label after the timeout", async () => {
@@ -169,6 +325,10 @@ describe("ApiTokenSection", () => {
       (resetCall![0] as () => void)();
     });
     expect(screen.getByRole("button", { name: "Copy API token" })).toBeTruthy();
+    expect(
+      (screen.getByRole("textbox", { name: "API token" }) as HTMLInputElement)
+        .value,
+    ).toBe("slk_copy-timeout");
     timeoutSpy.mockRestore();
   });
 
@@ -398,6 +558,165 @@ describe("ApiTokenSection", () => {
           .value,
       ).toBe("slk_retry-ok");
     });
+  });
+
+  it("clears a prior regenerate error when retrying confirm", async () => {
+    let resolveSecond: (
+      value: Awaited<ReturnType<typeof regenerateApiToken>>,
+    ) => void = () => undefined;
+    regenerateMock
+      .mockResolvedValueOnce({
+        success: false,
+        error: "No API token exists; generate one first",
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={activeMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Regenerate" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("alert", { hidden: true }).textContent,
+      ).toContain("No API token exists; generate one first");
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Regenerate",
+      }),
+    );
+    expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+
+    act(() => {
+      resolveSecond({
+        success: true,
+        token: "slk_after-retry",
+        meta: activeMeta,
+      });
+    });
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("textbox", { name: "API token" }) as HTMLInputElement)
+          .value,
+      ).toBe("slk_after-retry");
+    });
+  });
+
+  it("clears a prior error when confirming revoke", async () => {
+    let resolveRevoke: (
+      value: Awaited<ReturnType<typeof revokeApiToken>>,
+    ) => void = () => undefined;
+    regenerateMock.mockResolvedValue({
+      success: false,
+      error: "No API token exists; generate one first",
+    });
+    revokeMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRevoke = resolve;
+        }),
+    );
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={activeMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Regenerate",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("alert", { hidden: true }).textContent,
+      ).toContain("No API token exists; generate one first");
+    });
+
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Revoke",
+      }),
+    );
+    expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+
+    act(() => {
+      resolveRevoke({ success: true });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("No API token for this workspace.")).toBeTruthy();
+    });
+  });
+
+  it("removes plaintext after revoke when a secret was shown", async () => {
+    generateMock.mockResolvedValue({
+      success: true,
+      token: "slk_will-revoke",
+      meta: activeMeta,
+    });
+    revokeMock.mockResolvedValue({ success: true });
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("textbox", { name: "API token" }) as HTMLInputElement)
+          .value,
+      ).toBe("slk_will-revoke");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy API token" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Revoke",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText("No API token for this workspace.")).toBeTruthy();
+    });
+    expect(screen.queryByRole("textbox", { name: "API token" })).toBeNull();
+    expect(screen.queryByText("Copy now — shown once")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
   });
 
   it("surfaces regenerate and revoke errors without refreshing", async () => {
