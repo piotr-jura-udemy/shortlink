@@ -24,6 +24,7 @@ import {
   signInAttempt,
   user,
   verification,
+  workspaceApiToken,
 } from "../lib/schema";
 import { createSqliteClient } from "../lib/sqlite-client";
 
@@ -95,6 +96,7 @@ async function clearAll(
   >,
 ) {
   await db.delete(links);
+  await db.delete(workspaceApiToken);
   await db.delete(invitation);
   await db.delete(member);
   await db.delete(session);

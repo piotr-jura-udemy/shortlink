@@ -11,11 +11,11 @@ Context:
 
 ## Slices
 
-- **1. ADR 0005, token data model & DAL** — `not done`
+- **1. ADR 0005, token data model & DAL** — `done`
   - **Goal:** Record the decision (MCP Streamable HTTP endpoint via `@modelcontextprotocol/sdk`, one bearer token per workspace). Add a `workspace_api_token` table with `UNIQUE(organization_id)`, SHA-256 token hash (never plaintext), display prefix, `created_by`, `created_at`, `last_used_at`. Add `lib/api-tokens.ts` with `generate` / `regenerate` / `revoke` / `verify`: plaintext returned once on generate/regenerate; regenerate replaces the hash atomically so the old token stops working immediately; revoke deletes the row; every mutation requires owner/admin via `canManageMembers`. Personal workspaces are allowed (their sole owner qualifies).
   - **Rough file list:** `docs/decisions/0005-mcp-server-workspace-api-tokens.md`, `lib/schema.ts`, `drizzle/00NN_*.sql`, `drizzle/meta/*`, `lib/api-tokens.ts`, `lib/api-tokens.test.ts` (incl. fast-check for token format/hash invariants), `scripts/seed.ts` (cleanup if needed)
   - **Depends on:** —
-  - **Status:** `not done`
+  - **Status:** `done`
 - **2. Token management UI** — `not done`
   - **Goal:** Workspace settings section showing token status (none, or active with prefix, created and last-used dates); Generate, Regenerate (confirm), and Revoke (confirm) actions; plaintext shown once with a copy button. Owners/admins see actions, members see status only; Server Actions re-check the role. Follow `DESIGN.md`.
   - **Rough file list:** `app/app/team/page.tsx` (or a workspace settings page), `components/api-token/*`, `lib/api-token-actions.ts`, component tests, Playwright journey in `e2e/`
