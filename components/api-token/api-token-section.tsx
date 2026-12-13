@@ -133,9 +133,11 @@ export function ApiTokenSection({
   }
 
   async function handleCopy() {
+    const token = revealed?.token;
+    if (!token) return;
     try {
-      await navigator.clipboard.writeText(revealed!.token);
-      setRevealed({ token: revealed.token, copied: true });
+      await navigator.clipboard.writeText(token);
+      setRevealed({ token, copied: true });
       window.setTimeout(() => {
         setRevealed((current) =>
           current ? resetRevealedAfterCopyFlash(current) : current,
