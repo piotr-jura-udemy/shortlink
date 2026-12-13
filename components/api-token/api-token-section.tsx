@@ -22,6 +22,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+const COPY_API_TOKEN_BUTTON_LABEL = "Copy API token";
+const COPIED_API_TOKEN_BUTTON_LABEL = "Copied";
+
 function formatDate(iso: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -32,6 +35,17 @@ function formatDate(iso: string) {
 }
 
 type ConfirmKind = "regenerate" | "revoke" | null;
+
+type RevealedToken = {
+  token: string;
+  copied: boolean;
+};
+
+export function resetRevealedAfterCopyFlash(
+  current: RevealedToken,
+): RevealedToken {
+  return { token: current.token, copied: false };
+}
 
 export function ApiTokenSection({
   organizationId,
@@ -45,15 +59,26 @@ export function ApiTokenSection({
   const router = useRouter();
   const manage = canManageMembers(callerRole);
   const [meta, setMeta] = useState(initialMeta);
-  const [plaintext, setPlaintext] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [revealed, setRevealed] = useState<RevealedToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmKind>(null);
 
+  function clearError() {
+    setError(null);
+  }
+
+  function openRegenerateConfirm() {
+    setConfirm("regenerate");
+  }
+
+  function openRevokeConfirm() {
+    setConfirm("revoke");
+  }
+
   async function handleGenerate() {
     if (isPending) return;
-    setError(null);
+    clearError();
     setIsPending(true);
     try {
       const result = await generateApiToken({ organizationId });
@@ -62,7 +87,7 @@ export function ApiTokenSection({
         return;
       }
       setMeta(result.meta);
-      setPlaintext(result.token);
+      setRevealed({ token: result.token, copied: false });
       router.refresh();
     } finally {
       setIsPending(false);
@@ -71,7 +96,7 @@ export function ApiTokenSection({
 
   async function handleRegenerate() {
     if (isPending) return;
-    setError(null);
+    clearError();
     setIsPending(true);
     try {
       const result = await regenerateApiToken({ organizationId });
@@ -80,8 +105,7 @@ export function ApiTokenSection({
         return;
       }
       setMeta(result.meta);
-      setPlaintext(result.token);
-      setCopied(false);
+      setRevealed({ token: result.token, copied: false });
       setConfirm(null);
       router.refresh();
     } finally {
@@ -91,7 +115,7 @@ export function ApiTokenSection({
 
   async function handleRevoke() {
     if (isPending) return;
-    setError(null);
+    clearError();
     setIsPending(true);
     try {
       const result = await revokeApiToken({ organizationId });
@@ -100,8 +124,7 @@ export function ApiTokenSection({
         return;
       }
       setMeta(null);
-      setPlaintext(null);
-      setCopied(false);
+      setRevealed(null);
       setConfirm(null);
       router.refresh();
     } finally {
@@ -111,13 +134,21 @@ export function ApiTokenSection({
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(plaintext!);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      await navigator.clipboard.writeText(revealed!.token);
+      setRevealed({ token: revealed.token, copied: true });
+      window.setTimeout(() => {
+        setRevealed((current) =>
+          current ? resetRevealedAfterCopyFlash(current) : current,
+        );
+      }, 1500);
     } catch {
       setError("Could not copy the API token");
     }
   }
+
+  const copyButtonLabel = revealed?.copied
+    ? COPIED_API_TOKEN_BUTTON_LABEL
+    : COPY_API_TOKEN_BUTTON_LABEL;
 
   return (
     <div className="grid gap-4">
@@ -157,7 +188,7 @@ export function ApiTokenSection({
         </p>
       )}
 
-      {plaintext ? (
+      {revealed ? (
         <div className="rounded-lg border border-border bg-muted/40 p-3">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Copy now — shown once
@@ -167,7 +198,7 @@ export function ApiTokenSection({
               id="api-token-plaintext"
               type="text"
               readOnly
-              value={plaintext}
+              value={revealed.token}
               className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm text-foreground"
               aria-label="API token"
             />
@@ -176,9 +207,9 @@ export function ApiTokenSection({
               variant="outline"
               size="sm"
               onClick={handleCopy}
-              aria-label={copied ? "Copied" : "Copy API token"}
+              aria-label={copyButtonLabel}
             >
-              {copied ? (
+              {revealed.copied ? (
                 <>
                   <CheckIcon data-icon="inline-start" />
                   Copied
@@ -207,7 +238,7 @@ export function ApiTokenSection({
                 size="sm"
                 variant="outline"
                 disabled={isPending}
-                onClick={() => setConfirm("regenerate")}
+                onClick={openRegenerateConfirm}
               >
                 Regenerate
               </Button>
@@ -216,7 +247,7 @@ export function ApiTokenSection({
                 size="sm"
                 variant="destructive"
                 disabled={isPending}
-                onClick={() => setConfirm("revoke")}
+                onClick={openRevokeConfirm}
               >
                 Revoke
               </Button>
@@ -225,51 +256,55 @@ export function ApiTokenSection({
         </div>
       ) : null}
 
-      <AlertDialog
-        open={confirm === "regenerate"}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Regenerate API token?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The current token stops working immediately. Agents using it will
-              need the new secret.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRegenerate}>
-              {isPending ? "Regenerating…" : "Regenerate"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirm === "regenerate" ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            setConfirm(open ? "regenerate" : null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Regenerate API token?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The current token stops working immediately. Agents using it
+                will need the new secret.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleRegenerate}>
+                {isPending ? "Regenerating…" : "Regenerate"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
 
-      <AlertDialog
-        open={confirm === "revoke"}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Revoke API token?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the workspace token. Agents will lose access until
-              you generate a new one.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={handleRevoke}>
-              {isPending ? "Revoking…" : "Revoke"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirm === "revoke" ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            setConfirm(open ? "revoke" : null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Revoke API token?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This deletes the workspace token. Agents will lose access until
+                you generate a new one.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={handleRevoke}>
+                {isPending ? "Revoking…" : "Revoke"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </div>
   );
 }
