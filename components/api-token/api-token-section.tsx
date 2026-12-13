@@ -47,6 +47,14 @@ export function resetRevealedAfterCopyFlash(
   return { token: current.token, copied: false };
 }
 
+export function resolveCopyToken(
+  revealed: RevealedToken | null,
+): string | null {
+  const token = revealed?.token;
+  if (!token) return null;
+  return token;
+}
+
 export function ApiTokenSection({
   organizationId,
   callerRole,
@@ -133,8 +141,8 @@ export function ApiTokenSection({
   }
 
   async function handleCopy() {
-    const token = revealed?.token;
-    if (!token) return;
+    const token = resolveCopyToken(revealed);
+    if (token === null) return;
     try {
       await navigator.clipboard.writeText(token);
       setRevealed({ token, copied: true });

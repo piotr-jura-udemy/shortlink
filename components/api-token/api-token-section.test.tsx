@@ -18,6 +18,7 @@ import {
 import {
   ApiTokenSection,
   resetRevealedAfterCopyFlash,
+  resolveCopyToken,
 } from "./api-token-section";
 
 const refreshMock = vi.fn();
@@ -291,6 +292,20 @@ describe("ApiTokenSection", () => {
     ).toEqual({ token: "slk_x", copied: false });
   });
 
+  it("resolveCopyToken returns null when nothing is revealed", () => {
+    expect(resolveCopyToken(null)).toBeNull();
+  });
+
+  it("resolveCopyToken returns null for blank plaintext", () => {
+    expect(resolveCopyToken({ token: "", copied: false })).toBeNull();
+  });
+
+  it("resolveCopyToken returns the plaintext when set", () => {
+    expect(resolveCopyToken({ token: "slk_copy-me", copied: false })).toBe(
+      "slk_copy-me",
+    );
+  });
+
   it("resets the Copied label after the timeout", async () => {
     const timeoutSpy = vi.spyOn(window, "setTimeout");
     generateMock.mockResolvedValue({
@@ -330,6 +345,40 @@ describe("ApiTokenSection", () => {
         .value,
     ).toBe("slk_copy-timeout");
     timeoutSpy.mockRestore();
+  });
+
+  it("does not write to the clipboard when copyable plaintext is blank", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    generateMock.mockResolvedValue({
+      success: true,
+      token: "",
+      meta: activeMeta,
+    });
+
+    render(
+      <ApiTokenSection
+        organizationId="org_team"
+        callerRole="owner"
+        initialMeta={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate token" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Copy API token" }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy API token" }));
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
   });
 
   it("surfaces clipboard failures", async () => {
