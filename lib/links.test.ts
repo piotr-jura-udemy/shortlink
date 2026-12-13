@@ -10,6 +10,7 @@ import type { deleteLink as DeleteLink } from "./links";
 import type { db as Db } from "./db";
 import type { links as LinksTable } from "./schema";
 import type { organization as OrganizationTable } from "./schema";
+import { revalidatePath } from "next/cache";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shortlink-links-"));
 const dbPath = path.join(tmpDir, "test.sqlite.db");
@@ -78,6 +79,7 @@ describe("getLinks({ query })", () => {
   beforeEach(async () => {
     activeOrg = orgA;
     await db.delete(links);
+    vi.mocked(revalidatePath).mockClear();
   });
 
   afterAll(() => {
@@ -204,6 +206,8 @@ describe("getLinks({ query })", () => {
       expect(created.link.slug).toBe("brand-new");
       expect(created.link.url).toBe("https://example.com/new");
     }
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/app");
   });
 
   it("rejects a custom slug that is already taken", async () => {
@@ -251,6 +255,8 @@ describe("getLinks({ query })", () => {
         organizationId: orgA,
       });
     }
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/app");
   });
 
   it("rejects update when the new slug is already taken", async () => {
@@ -277,14 +283,34 @@ describe("getLinks({ query })", () => {
 
     const deleted = await deleteLink("del-1");
     expect(deleted).toEqual({ success: true });
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/app");
 
     const remaining = await db.select().from(links);
     expect(remaining).toHaveLength(0);
 
+    vi.mocked(revalidatePath).mockClear();
     const missing = await deleteLink("del-1");
     expect(missing).toEqual({
       success: false,
       error: "Link not found",
     });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("does not revalidate when create fails validation", async () => {
+    const created = await createLink({ url: "not-a-url" });
+    expect(created.success).toBe(false);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("does not revalidate when update fails", async () => {
+    const updated = await updateLink({
+      id: "missing",
+      url: "https://example.com/x",
+      slug: "missing",
+    });
+    expect(updated).toEqual({ success: false, error: "Link not found" });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

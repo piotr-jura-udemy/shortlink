@@ -13,6 +13,20 @@ describe("links server-action surface", () => {
     expect(source).not.toMatch(/export async function incrementClicks/);
   });
 
+  it("keeps org-scoped link DAL outside the server-action module", () => {
+    const source = readFileSync(
+      path.join(process.cwd(), "lib/links-org.ts"),
+      "utf8",
+    );
+    expect(source).not.toMatch(/"use server"/);
+    expect(source).toMatch(/import "server-only"/);
+    expect(source).toMatch(/export async function getLinksForOrganization/);
+    expect(source).toMatch(/export async function getLinkForOrganization/);
+    expect(source).toMatch(/export async function createLinkForOrganization/);
+    expect(source).toMatch(/export async function updateLinkForOrganization/);
+    expect(source).toMatch(/export async function deleteLinkForOrganization/);
+  });
+
   it("keeps public redirect lookups outside the server-action module", () => {
     const source = readFileSync(
       path.join(process.cwd(), "lib/public-links.ts"),

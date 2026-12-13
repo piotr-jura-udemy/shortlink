@@ -21,11 +21,11 @@ Context:
   - **Rough file list:** `app/app/team/page.tsx` (or a workspace settings page), `components/api-token/*`, `lib/api-token-actions.ts`, component tests, Playwright journey in `e2e/`
   - **Depends on:** 1
   - **Status:** `not done`
-- **3. Org-scoped link DAL** — `not done`
+- **3. Org-scoped link DAL** — `done`
   - **Goal:** List/get/create/update/delete link functions that take an explicit `organizationId`; existing session-based exports become thin wrappers so dashboard behavior is unchanged. Refactor only: existing tests preserved, new tests cover explicit-org functions including cross-workspace isolation.
   - **Rough file list:** `lib/links.ts`, `lib/links.test.ts`, `lib/links-org.ts` (if split out)
   - **Depends on:** —
-  - **Status:** `not done`
+  - **Status:** `done`
 - **4. MCP endpoint, bearer auth & read-only link tools** — `not done`
   - **Goal:** `app/api/mcp/route.ts` using the SDK's stateless Streamable HTTP transport. Resolve `Authorization: Bearer` to a workspace via `verify` and update `last_used_at`; return 401 with `WWW-Authenticate` for missing, invalid, or revoked tokens. Ensure the `proxy.ts` session gate does not block the route. Tools: `list_links` (search, limit) and `get_link`, scoped to the token's workspace. Add `@modelcontextprotocol/sdk` as a direct dependency; check route APIs against `node_modules/next/dist/docs/`.
   - **Rough file list:** `package.json`, `app/api/mcp/route.ts`, `lib/mcp/server.ts`, `lib/mcp/auth.ts`, `lib/mcp/*.test.ts`, `proxy.ts`, `.cursor/setup-worktree-unix.sh` and `.cursor/setup-cloud.sh` (if setup changes)
