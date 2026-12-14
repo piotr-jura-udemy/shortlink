@@ -12,6 +12,7 @@ import {
   authenticateMcpRequest,
   isMcpAuthSuccess,
 } from "./auth";
+import { registerLinkManagementTools } from "./link-tools";
 
 export const MCP_SERVER_NAME = "shortlink";
 export const MCP_SERVER_VERSION = "0.1.0";
@@ -155,6 +156,8 @@ export function createMcpServer(organizationId: string): McpServer {
       return textResult({ link });
     },
   );
+
+  registerLinkManagementTools(server, organizationId);
 
   return server;
 }

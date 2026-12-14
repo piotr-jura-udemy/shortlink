@@ -31,11 +31,11 @@ Context:
   - **Rough file list:** `package.json`, `app/api/mcp/route.ts`, `lib/mcp/server.ts`, `lib/mcp/auth.ts`, `lib/mcp/*.test.ts`, `proxy.ts`, `.cursor/setup-worktree-unix.sh` and `.cursor/setup-cloud.sh` (if setup changes)
   - **Depends on:** 1, 3
   - **Status:** `done`
-- **5. MCP link management tools** — `not done`
+- **5. MCP link management tools** — `done`
   - **Goal:** `create_link`, `update_link`, `delete_link` validated with existing Zod schemas in `lib/link-schemas.ts`; always scoped to the token's workspace (another workspace's link ID → not found); slug conflicts map to tool errors.
   - **Rough file list:** `lib/mcp/link-tools.ts`, `lib/mcp/link-tools.test.ts`, `lib/mcp/server.ts`
   - **Depends on:** 4
-  - **Status:** `not done`
+  - **Status:** `done`
 - **6. MCP analytics tools (existing click totals)** — `not done`
   - **Goal:** `get_link_clicks`, `workspace_click_summary` (total links, total clicks), `top_links` (limit) using only `links.clicks`, no new tables. Tests cover limits, empty workspaces, and cross-workspace isolation.
   - **Rough file list:** `lib/analytics.ts`, `lib/analytics.test.ts`, `lib/mcp/analytics-tools.ts`, `lib/mcp/analytics-tools.test.ts`, `lib/mcp/server.ts`
