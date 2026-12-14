@@ -8,6 +8,7 @@ import {
   getLinksForOrganization,
 } from "../links-org";
 import type { Link } from "../schema";
+import { registerAnalyticsTools } from "./analytics-tools";
 import {
   authenticateMcpRequest,
   isMcpAuthSuccess,
@@ -158,6 +159,7 @@ export function createMcpServer(organizationId: string): McpServer {
   );
 
   registerLinkManagementTools(server, organizationId);
+  registerAnalyticsTools(server, organizationId);
 
   return server;
 }
