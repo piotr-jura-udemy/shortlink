@@ -16,9 +16,13 @@ function isFileUrl(url: string): boolean {
  * write transaction would reject other `db.*` calls with TRANSACTION_ACTIVE
  * instead of queuing (`@libsql/client` 0.18 ConnectionPool).
  */
-export async function createSqliteClient(url: string): Promise<Client> {
+export async function createSqliteClient(
+  url: string,
+  authToken?: string,
+): Promise<Client> {
   const client = createClient({
     url,
+    ...(authToken ? { authToken } : {}),
     timeout: BUSY_TIMEOUT_MS,
   });
 

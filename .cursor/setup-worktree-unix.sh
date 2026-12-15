@@ -25,16 +25,16 @@ echo "==> writing .env.local (SQLITE_PATH=${SQLITE_PATH})"
   echo "BETTER_AUTH_URL=http://localhost:3000"
 } > .env.local
 
-# Carry over any extra env from the primary checkout (except SQLITE_PATH).
+# Carry over any extra env from the primary checkout (except DB target vars).
 if [[ -n "${ROOT_WORKTREE_PATH:-}" ]]; then
   for candidate in .env.local .env; do
     src="${ROOT_WORKTREE_PATH}/${candidate}"
     if [[ -f "${src}" ]]; then
-      echo "==> merging non-SQLITE vars from ${candidate} in primary checkout"
+      echo "==> merging non-DB vars from ${candidate} in primary checkout"
       while IFS= read -r line || [[ -n "${line}" ]]; do
         [[ -z "${line}" || "${line}" =~ ^[[:space:]]*# ]] && continue
         key="${line%%=*}"
-        [[ "${key}" == "SQLITE_PATH" ]] && continue
+        [[ "${key}" == "SQLITE_PATH" || "${key}" == "TURSO_DATABASE_URL" || "${key}" == "TURSO_AUTH_TOKEN" ]] && continue
         if ! grep -q "^${key}=" .env.local 2>/dev/null; then
           echo "${line}" >> .env.local
         fi

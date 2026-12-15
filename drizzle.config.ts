@@ -1,17 +1,25 @@
 import { defineConfig } from "drizzle-kit";
-import path from "node:path";
+import { resolveDbConfig } from "./lib/db-config";
 
-const sqlitePath = process.env.SQLITE_PATH
-  ? path.isAbsolute(process.env.SQLITE_PATH)
-    ? process.env.SQLITE_PATH
-    : path.join(process.cwd(), process.env.SQLITE_PATH)
-  : path.join(process.cwd(), "sqlite.db");
+const dbConfig = resolveDbConfig();
 
-export default defineConfig({
-  schema: "./lib/schema.ts",
-  out: "./drizzle",
-  dialect: "sqlite",
-  dbCredentials: {
-    url: sqlitePath,
-  },
-});
+export default defineConfig(
+  dbConfig.kind === "remote"
+    ? {
+        schema: "./lib/schema.ts",
+        out: "./drizzle",
+        dialect: "turso",
+        dbCredentials: {
+          url: dbConfig.url,
+          authToken: dbConfig.authToken,
+        },
+      }
+    : {
+        schema: "./lib/schema.ts",
+        out: "./drizzle",
+        dialect: "sqlite",
+        dbCredentials: {
+          url: dbConfig.filePath,
+        },
+      },
+);

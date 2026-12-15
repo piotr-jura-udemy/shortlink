@@ -26,6 +26,7 @@ import {
   verification,
   workspaceApiToken,
 } from "../lib/schema";
+import { resolveDbConfig } from "../lib/db-config";
 import { createSqliteClient } from "../lib/sqlite-client";
 
 export const SEED_USERS = [
@@ -80,15 +81,6 @@ export const SEED_LINKS = [
   { slug: "example", url: "https://example.com/", clicks: 0, owner: 1 },
 ] as const;
 
-function resolveDbPath(): string {
-  if (process.env.SQLITE_PATH) {
-    return path.isAbsolute(process.env.SQLITE_PATH)
-      ? process.env.SQLITE_PATH
-      : path.join(process.cwd(), process.env.SQLITE_PATH);
-  }
-  return path.join(process.cwd(), "sqlite.db");
-}
-
 async function clearAll(
   db: Pick<
     ReturnType<typeof drizzle>,
@@ -110,8 +102,10 @@ async function clearAll(
 
 async function main() {
   const force = process.argv.includes("--force");
-  const dbPath = resolveDbPath();
-  const client = await createSqliteClient(`file:${dbPath}`);
+  const dbConfig = resolveDbConfig();
+  const targetLabel =
+    dbConfig.kind === "remote" ? dbConfig.url : dbConfig.filePath;
+  const client = await createSqliteClient(dbConfig.url, dbConfig.authToken);
   const db = drizzle(client);
 
   const [{ value: existingCount }] = await db
@@ -120,7 +114,7 @@ async function main() {
 
   if (existingCount > 0 && !force) {
     console.log(
-      `Skipping seed: ${existingCount} user(s) already in ${dbPath} (pass --force to replace).`,
+      `Skipping seed: ${existingCount} user(s) already in ${targetLabel} (pass --force to replace).`,
     );
     return;
   }
@@ -223,7 +217,7 @@ async function main() {
     console.log(`Cleared existing auth and link rows.`);
   }
   console.log(
-    `Seeded ${SEED_USERS.length} users, ${orgIds.length} orgs, and ${preparedLinks.length} links into ${dbPath}`,
+    `Seeded ${SEED_USERS.length} users, ${orgIds.length} orgs, and ${preparedLinks.length} links into ${targetLabel}`,
   );
   for (const seedUser of SEED_USERS) {
     console.log(`  ${seedUser.email} / ${seedUser.password}`);
