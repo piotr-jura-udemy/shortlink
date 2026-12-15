@@ -1,6 +1,6 @@
 # 0001. Next.js App Router shortener with local SQLite and no auth
 
-- Status: Accepted (Auth row superseded by [0003](./0003-better-auth-org-ownership.md))
+- Status: Accepted (Auth row superseded by [0003](./0003-better-auth-org-ownership.md); Database row superseded by [0006](./0006-turso-remote-libsql-and-deploy-migrations.md))
 - Date: 2026-10-14
 - Deciders: Project maintainers
 - Commit: `ffbb6e3` (initial shortlink implementation)
